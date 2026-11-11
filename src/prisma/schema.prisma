@@ -1,0 +1,95 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum DocumentType {
+  medical_bill
+  parking_ticket
+  tax_notice
+  hoa_letter
+  unknown
+}
+
+enum SubscriptionStatus {
+  active
+  trialing
+  past_due
+  canceled
+  none
+}
+
+enum Plan {
+  free
+  pro
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String?
+  createdAt    DateTime      @default(now())
+  documents    Document[]
+  analyses     Analysis[]
+  subscription Subscription?
+  usage        Usage[]
+}
+
+model Document {
+  id        String       @id @default(cuid())
+  userId    String
+  type      DocumentType @default(unknown)
+  fileUrl   String
+  mimeType  String
+  sizeBytes Int
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  analyses  Analysis[]
+
+  @@unique([id, userId])
+  @@index([userId, createdAt])
+}
+
+model Analysis {
+  id           String   @id @default(cuid())
+  documentId   String
+  userId       String
+  summary      Json
+  deadlines    Json
+  actions      Json
+  replies      Json
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document     Document @relation(fields: [documentId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([documentId, userId])
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String             @unique
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  status               SubscriptionStatus @default(none)
+  plan                 Plan               @default(free)
+  currentPeriodEnd     DateTime?
+  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Usage {
+  id     String @id @default(cuid())
+  userId String
+  period String @db.VarChar(7)
+  count  Int    @default(0)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period])
+}

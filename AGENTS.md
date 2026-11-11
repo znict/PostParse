@@ -1,0 +1,232 @@
+# AGENTS.md — PostParse
+
+> **Placement:** repo root (`/AGENTS.md`). When Phase 4 starts, drop an identical copy into `mobile/`.
+> **Who reads this:** every AI agent (Qoder Quest mode, chat, commit) — before writing any code.
+> **Conflict rule:** if a task instruction conflicts with this file, this file wins; surface the conflict instead of guessing.
+> **Maintenance:** the project owner updates this file whenever a decision changes. Do not edit it on your own initiative.
+
+---
+
+## 1. Product Snapshot
+
+| Field | Value |
+| --- | --- |
+| Product name | **PostParse** (formerly LetterLens — the old name must never appear anywhere) |
+| One-liner | "Snap any bill. Decode it in seconds." |
+| What it does | US consumers photograph a bill or letter — medical bill, parking ticket, IRS/tax notice, HOA letter — and get a plain-English decode: summary, deadlines, required actions, suggested replies. |
+| Positioning | **"Not a contract scanner."** PostParse is purpose-built for US consumer bills and government letters, with payer/agency code tables a generic document scanner does not have. |
+| Business model | Freemium: **3 free analyses per calendar month**, **Pro at $4.99/month**. |
+| Platforms | Responsive web PWA + Flutter mobile app (Android & iOS). One API, one brand, one domain-logic source of truth. |
+
+## 2. Locked Tech Stack
+
+Do not swap, add, or replace any item below without explicit owner approval.
+
+### Web
+- **Next.js 16** (App Router) + **React 19** + **TypeScript (strict)**
+- **Tailwind CSS 4** + **shadcn/ui** (components in `src/components/ui/`)
+- **PWA:** web manifest + service worker (cache name `postparse-v1`) + install prompt
+- **Database:** PostgreSQL on **Neon** (serverless, scale-to-zero) via **Prisma**
+- **Auth:** Auth.js (NextAuth v5) — email magic links via Resend + Google OAuth (no extra vendor)
+- **Payments:** **Stripe** Checkout + Customer Portal + webhooks (Checkout only — no card data ever touches our servers)
+- **Email:** **Resend** (receipts, deadline reminders)
+- **Analytics / monitoring:** **PostHog** + **Sentry** (both on free tiers)
+- **File storage:** Vercel Blob (private; signed URLs) — assumed default, confirm with owner
+- **Hosting:** Vercel — assumed default, confirm with owner
+
+### Mobile
+- **Flutter**, single codebase for Android & iOS
+- **Firebase** — push notifications via FCM (deadline reminders), only if/when needed
+- Talks to the same Next.js API as the web app; no separate mobile backend
+
+## 3. Repository Layout
+
+Next.js app lives at the repo root; the Flutter app is added under `mobile/` in Phase 4.
+
+```
+/                              ← repo root = web app
+├── AGENTS.md                  ← this file
+├── src/
+│   ├── app/
+│   │   ├── page.tsx           ← landing: hero "Snap any bill. Decode it in seconds."
+│   │   ├── pricing/           ← plans, Pro $4.99/mo, Stripe checkout entry
+│   │   ├── app/               ← authed area: dashboard, history, upload, results
+│   │   │   └── analysis/[id]/ ← single decode result page
+│   │   └── api/
+│   │       ├── analyze/route.ts
+│   │       ├── history/route.ts
+│   │       ├── analysis/[id]/route.ts
+│   │       ├── usage/route.ts
+│   │       └── stripe/{checkout,portal,webhook}/route.ts
+│   ├── components/
+│   │   ├── ui/                ← shadcn/ui primitives (generated; rarely hand-edited)
+│   │   └── postparse/         ← all PostParse-specific components
+│   ├── lib/
+│   │   ├── postparse/         ← analysis pipeline, doc-type detection, code lookup tables
+│   │   │   └── codes/         ← medical.ts, tax.ts, parking.ts (each entry cites a source URL)
+│   │   ├── db.ts              ← Prisma client singleton
+│   │   ├── stripe.ts
+│   │   └── auth.ts
+│   └── prisma/
+│       ├── schema.prisma
+│       ├── migrations/
+│       └── seed.ts
+├── public/
+├── .env.example               ← every env var documented (see §11)
+└── mobile/                    ← Flutter app (Phase 4+)
+    ├── AGENTS.md              ← copy of this file
+    ├── pubspec.yaml
+    └── lib/
+        ├── main.dart
+        ├── core/              ← config, theme (brand tokens), api client, storage
+        ├── features/          ← capture / results / history / paywall / settings
+        │   └── <feature>/{data,domain,presentation}/
+        └── shared/            ← shared widgets
+```
+
+If a demo/prototype already exists in the repo, treat its `src/lib/postparse/` and `src/components/postparse/` code as the baseline: improve it, never silently delete or rewrite it.
+
+## 4. Naming, Brand & Copy Rules
+
+- Product name is **PostParse** in all UI, code, emails, package names, and docs. NEVER write "LetterLens".
+- **Client-side persistence keys** always use the `postparse_` prefix (e.g. `postparse_usage`, `postparse_install_dismissed`).
+- **Service worker cache** is `postparse-v1`; bump to `v2`, `v3`, … when cached assets change, and delete old caches on `activate`. Never rename the pattern.
+- **Brand colors:** primary teal `#0d9488` → `#0f766e` (gradient), accent amber `#fbbf24`. Define them as design tokens (Tailwind theme / Flutter `ThemeData`) — never inline hex values in components. Do not introduce new hues.
+- **Copy voice:** plain US English, second person, short sentences. Hero is verbatim: "Snap any bill. Decode it in seconds."
+- **Formats:** currency USD only (`$4.99`); dates `MM/DD/YYYY`; deadline countdowns as "12 days left".
+- **Required disclaimer** visible on every results screen: PostParse is not legal, medical, or tax advice.
+- Never ship placeholder copy (lorem ipsum, TODO, "XXX") to users.
+
+## 5. Domain Knowledge — the Moat (do not lose it)
+
+This US-specific document intelligence is PostParse's differentiator. It lives as lookup tables in `src/lib/postparse/codes/`.
+
+**Code libraries already validated in the demo (keep them):**
+- **Medical:** X12 CARC denial codes — e.g. **CO-45** ("charge exceeds fee schedule / maximum allowable"), **CO-16** ("claim lacks information or has a submission error"). Full table in `codes/medical.ts`.
+- **Tax:** IRS notice codes — e.g. **CP2000** (unreported/mismatched income; response due by the date printed on the notice, typically 30 days). Approved reference sources: the IRS CP2000 notice page and IRS Topic 652.
+- **Parking:** NYC DOF violation codes and hearing/plead windows (source: NYC Department of Finance). Demo reference table in `codes/parking.ts`.
+- **Appeal clocks used in the demo:** 180 days (typical commercial-insurer appeal window) and 30 days (CP2000-style responses). Always compute the deadline from the letter's own printed date, never from "today".
+- **Coverage & patient billing rights:** Healthcare.gov pages (approved source for general coverage/billing explanations).
+
+**Accuracy rules (hard requirements):**
+1. Every code, amount, and deadline shown to a user must trace to (a) the uploaded document itself — quote the exact snippet as `source` — or (b) a lookup-table entry that carries a source-URL comment.
+2. The LLM must never invent codes, statutes, deadlines, or amounts. Unknown value → `null` + `confidence: "low"` + a "verify on your original letter" hint.
+3. Deadline displays always show their derivation ("Notice dated 11/02/2026 + 30 days").
+
+## 6. Data Model (Prisma)
+
+Implement exactly this shape (adjust field types as needed, keep the entities):
+
+- **User** — `id`, unique `email`, optional `name`, `createdAt`
+- **Document** — `id`, `userId`, `type` (`medical_bill | parking_ticket | tax_notice | hoa_letter | unknown`), `fileUrl`, `mimeType`, `sizeBytes`, `createdAt`
+- **Analysis** — `id`, `documentId`, `userId`, `summary` (Json), `deadlines` (Json: `[{ label, date, source, daysLeft }]`), `actions` (Json: `[{ step, howTo, urgency }]`), `replies` (Json: `[{ scenario, draftText }]`), `model`, `inputTokens`, `outputTokens`, `createdAt`
+- **Subscription** — `id`, unique `userId`, unique `stripeCustomerId`, unique `stripeSubscriptionId`, `status` (`active | trialing | past_due | canceled | none`), `plan` (`free | pro`), `currentPeriodEnd`
+- **Usage** — `id`, `userId`, `period` (month bucket `"YYYY-MM"`), `count`, with a unique constraint on `(userId, period)` — this powers the 3-free-analyses-per-month limit
+
+Every Prisma change ships with a migration (`prisma migrate dev --name <change>`) and an updated `seed.ts`.
+
+## 7. API Design Rules
+
+All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly public.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| POST | `/api/analyze` | Upload + analyze. Enforce auth, file limits, monthly quota (atomic check-and-increment BEFORE any LLM spend), and per-IP rate limiting. |
+| GET | `/api/history` | Paginated list of the user's analyses. |
+| GET | `/api/analysis/[id]` | Single analysis (owner-only access). |
+| GET | `/api/usage` | Current month usage + plan + quota. |
+| POST | `/api/stripe/checkout` | Create a Checkout session for Pro ($4.99/mo). |
+| POST | `/api/stripe/portal` | Customer Portal session. |
+| POST | `/api/stripe/webhook` | Signature-verified; handles `checkout.session.completed`, `customer.subscription.updated|deleted`, `invoice.payment_failed`. Stripe webhooks are the ONLY source of truth for subscription state. |
+| POST | `/api/reminders/cron` | Scan upcoming deadlines, send Resend reminder emails. |
+
+**Conventions:**
+- Success responses: `{ data: ... }`. Errors: `{ error: { code, message } }` with codes `UNAUTHENTICATED`, `QUOTA_EXCEEDED`, `RATE_LIMITED`, `FILE_TOO_LARGE`, `UNSUPPORTED_MEDIA`, `ANALYSIS_FAILED`, `STRIPE_ERROR`.
+- Money math in integer cents; never floats.
+- The free-tier limit (3/month) is enforced server-side and atomically (Prisma transaction on the `Usage` table) — client-side checks are UX only.
+- Mobile note: iOS/Android sales of the digital subscription must use platform IAP (or RevenueCat). Linking the mobile app to Stripe Checkout alone violates App Store / Play policy. Flag this decision to the owner before Phase 7.
+
+## 8. AI Analysis Pipeline Rules
+
+- Use a **vision-capable LLM**; input is the original photo/PDF page, not OCR text alone.
+- Output must be **strict JSON** matching the Analysis shape; validate with **zod**. On validation failure, retry once, then fail gracefully with `ANALYSIS_FAILED`.
+- Every extracted field carries `source`: a short verbatim quote from the document.
+- Missing data → `null` + `confidence: "low"`. Never guess.
+- Normalize detected codes against the tables in `src/lib/postparse/codes/` (uppercase match).
+- Compute `daysLeft` server-side from the notice/letter date.
+- Never include document contents or user PII in PostHog events or Sentry logs.
+
+## 9. Security, Privacy & Compliance
+
+- Upload limits: max 10 MB; mime whitelist `image/jpeg`, `image/png`, `image/heic`, `application/pdf`.
+- Strip EXIF metadata (including GPS) server-side before storing originals.
+- Originals live in **private** blob storage; access only via short-TTL signed URLs.
+- Account deletion purges documents, analyses, and blobs within 30 days.
+- Rate limits: `/api/analyze` at 10/hour per IP on top of the monthly quota.
+- Sentry `beforeSend` scrubbing enabled; no PHI/PII in logs, analytics, or URLs.
+- Secrets only in environment variables; `.env*` is git-ignored; keep `.env.example` current. If a secret leaks, report to the owner immediately.
+- Stripe Checkout only — the server never touches raw card data (keeps us in PCI SAQ-A).
+
+## 10. Build Roadmap — Work Strictly In This Order
+
+Complete one phase fully (including its acceptance criteria) before starting the next.
+
+**Phase 1a — Web scaffold + folder structure.** Fresh Next.js 16 + React 19 + TS (strict) app; Tailwind 4 + shadcn/ui init; folder skeleton exactly per §3; ESLint + Prettier; `.env.example`. Accept: `pnpm dev` serves a placeholder landing; `pnpm build` green.
+
+**Phase 1b — Database.** Neon connection + Prisma; schema per §6; first migration + seed. Accept: `prisma migrate dev` applies cleanly and `prisma studio` shows all five tables; seed inserts one demo user.
+
+**Phase 2 — Web frontend, UI & UX.** Production landing (hero verbatim, "Not a contract scanner." differentiator cards, pricing), auth flow, dashboard, upload (camera + file), results page (Summary / Deadlines / Actions / Suggested replies), usage meter, PWA manifest + service worker `postparse-v1` + install prompt. Brand tokens per §4. Accept: responsive at 375 / 768 / 1280 px, PWA installs, no hydration errors, no new console errors.
+
+**Phase 3 — Web backend & API.** All routes per §7 with auth, zod-validated LLM pipeline (§8), atomic quota enforcement, Stripe checkout/portal/webhook, Resend emails (receipt + deadline reminder cron), PostHog + Sentry wired. Accept: 4th free analysis in a month returns `QUOTA_EXCEEDED`; webhook flips subscription status end-to-end in Stripe test mode; every route returns the typed error envelope.
+
+**Phase 4 — Flutter scaffold + folder structure.** `flutter create` under `mobile/`; feature-first layout per §3; brand tokens stubbed. Accept: `flutter run` shows a placeholder shell; `flutter analyze` clean.
+
+**Phase 5 — pubspec.yaml + package manifest.** Complete manifest with pinned versions; every dependency gets a one-line comment explaining why it exists (HTTP client, state management, routing, image capture, secure storage, FCM, serialization). Accept: `flutter pub get` resolves with no conflicts.
+
+**Phase 6 — Mobile design, UI & UX.** Screens: capture, preview/confirm, decode progress, results, history, paywall, settings — same brand tokens and copy as web. Accept: `flutter analyze` clean; runs on Android emulator and iOS simulator; visual match to the web brand.
+
+**Phase 7 — App ↔ API integration.** Auth, multipart upload → analyze → results, history sync, usage display, subscription purchase (resolve the IAP-vs-Stripe decision from §7 first), FCM reminders. Accept: end-to-end on a real device — photo in, JSON decode out, identical to web results; `QUOTA_EXCEEDED` triggers the paywall gracefully; offline/error states designed, not crashed.
+
+After each phase, print a short summary: files created/changed and how to test.
+
+## 11. Environment Variables (`.env.example` must list all of these)
+
+```
+DATABASE_URL=                 # Neon pooled connection string
+DIRECT_URL=                   # Neon direct connection (migrations)
+AUTH_SECRET=                  # Auth.js
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+STRIPE_PRICE_PRO_MONTHLY=     # price ID for $4.99/mo
+RESEND_API_KEY=
+EMAIL_FROM="PostParse <hello@postparse.app>"
+NEXT_PUBLIC_POSTHOG_KEY=
+NEXT_PUBLIC_POSTHOG_HOST=
+SENTRY_DSN=
+LLM_API_KEY=                  # vision-capable model provider
+BLOB_READ_WRITE_TOKEN=        # Vercel Blob
+```
+
+Only `NEXT_PUBLIC_*` values that are safe to expose may be public. Never bake publishable-vs-secret distinctions wrong.
+
+## 12. Definition of Done — Every Task
+
+- Web: `lint`, `tsc --noEmit`, and `next build` all pass. Mobile: `flutter analyze` and `flutter test` pass.
+- No `any` types, no `eslint-disable` without a justification comment, no `console.log`, no commented-out dead code, no unused imports.
+- No hydration mismatches; no new console errors.
+- Responsive at 375 / 768 / 1280 px (web work).
+- All user-facing strings match §4 (brand voice, USD, MM/DD/YYYY); no placeholder copy.
+- New env vars added to `.env.example`; schema changes include migration + seed update.
+- Changes stay within the current phase's scope.
+- Final message lists files changed and how to verify.
+
+## 13. Never Do These
+
+1. Never write "LetterLens" anywhere.
+2. Never rename `postparse_*` keys or the service-worker cache pattern without a written migration plan for existing users.
+3. Never invent US codes, statutes, deadlines, or amounts (see §5).
+4. Never add a third-party service outside the locked stack (§2) without owner approval.
+5. Never store or log card data, secrets, PHI, or document contents.
+6. Never let `/api/analyze` run without the server-side quota check.
+7. Never block the UI during analysis — show progress states (uploading → reading → decoding → done).
+8. Never edit `src/components/ui/*` shadcn primitives by hand; compose them in `src/components/postparse/*` instead.
