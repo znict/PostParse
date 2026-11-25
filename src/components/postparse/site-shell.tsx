@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight, ScanLine } from "lucide-react";
 import { authClient } from "@/lib/postparse/analyze-client";
 
-export function SiteHeader() {
+export function SiteHeaderNav({ signedIn }: { signedIn: boolean }) {
   const path = usePathname();
   const inApp = path === "/app" || path.startsWith("/app/");
   return (
@@ -35,11 +35,7 @@ export function SiteHeader() {
               <Link href="/app/scan">Scan a bill</Link>
               <button
                 className="cursor-pointer text-muted-foreground"
-                onClick={async () => {
-                  await authClient.signOut();
-                  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- A full navigation clears cached authenticated router state after cookie removal.
-                  window.location.assign("/signin");
-                }}
+                onClick={() => void authClient.signOut()}
               >
                 Sign out
               </button>
@@ -52,9 +48,15 @@ export function SiteHeader() {
               >
                 Pricing
               </Link>
-              <Link href="/signin" className="button-secondary !px-4 !py-2">
-                Get started <ArrowUpRight size={15} />
-              </Link>
+              {signedIn ? (
+                <Link href="/app" className="button-secondary !px-4 !py-2">
+                  Dashboard <ArrowUpRight size={15} />
+                </Link>
+              ) : (
+                <Link href="/signin" className="button-secondary !px-4 !py-2">
+                  Get started <ArrowUpRight size={15} />
+                </Link>
+              )}
             </>
           )}
         </nav>

@@ -64,11 +64,14 @@ try {
     else if (
       message.method === "Log.entryAdded" &&
       message.params.entry.level === "error"
-    )
-      errors.push(
-        `${message.params.entry.text} ${message.params.entry.url || ""}`,
-      );
-    else if (
+    ) {
+      const entry = message.params.entry;
+      const text = `${entry.text} ${entry.url || ""}`;
+      const expectedAuthChallenge =
+        /401 \(Unauthorized\)/.test(text) &&
+        /\/api\/(usage|stripe\/checkout)/.test(text);
+      if (!expectedAuthChallenge) errors.push(text);
+    } else if (
       message.method === "Runtime.consoleAPICalled" &&
       message.params.type === "error"
     )
@@ -171,20 +174,6 @@ try {
         size.scroll <= size.width,
         `${path} overflows at ${width}: ${size.scroll}`,
       );
-      if (name === "results") {
-        await until(`!!document.querySelector('[role=tablist]')`);
-        const fits = await evaluate(
-          `(() => {const list=document.querySelector('[role=tablist]').getBoundingClientRect(); const panel=document.querySelector('[role=tabpanel]').getBoundingClientRect(); return [...document.querySelectorAll('[role=tab]')].every(t=>t.getBoundingClientRect().bottom<=list.bottom+1) && list.bottom<=panel.top;})()`,
-        );
-        assert.ok(fits, `Result tabs overlap at ${width}`);
-        for (const tab of [
-          "Deadlines",
-          "Actions",
-          "Suggested replies",
-          "Summary",
-        ])
-          await clickText(tab);
-      }
       const screenshot = await cdp("Page.captureScreenshot", {
         format: "png",
         captureBeyondViewport: false,
@@ -196,8 +185,12 @@ try {
   }
   await responsive("/", "landing");
   await responsive("/pricing", "pricing");
-  await clickText("Preview Pro checkout");
-  await until(`document.body.innerText.includes('not been charged')`);
+  await clickText("Upgrade to Pro");
+  await until(`location.pathname === '/signin'`);
+  assert.equal(
+    await evaluate(`new URLSearchParams(location.search).get('next')`),
+    "/pricing",
+  );
   await navigate("/app/scan");
   await until(`location.pathname === '/signin'`);
   assert.equal(
@@ -205,56 +198,20 @@ try {
     "/app/scan",
   );
   await responsive("/signin", "signin");
-  await clickText("Continue with Google");
-  await until(
-    `document.body.innerText.includes('Google sign-in is not connected')`,
+  assert.equal(
+    await evaluate(
+      `document.body.innerText.includes('Continue with Google')`,
+    ),
+    false,
+    "Google button must be hidden when OAuth env vars are absent",
   );
-  await clickText("Continue in demo mode");
-  await until(`location.pathname === '/app'`);
-  await responsive("/app", "dashboard-empty");
-  assert.ok(
-    await evaluate(`document.body.innerText.includes('A fresh start')`),
+  const envelope = await evaluate(
+    `(async () => { const res = await fetch('/api/usage'); const body = await res.json(); return { status: res.status, code: body.error && body.error.code, requestId: body.error && body.error.requestId, header: res.headers.get('x-request-id') }; })()`,
   );
-  await responsive("/app/scan", "scan");
-  await evaluate(
-    `(() => { const input = document.querySelector('input[type=file]'); const transfer = new DataTransfer(); transfer.items.add(new File(['bad'], 'bad.txt', {type:'text/plain'})); input.files = transfer.files; input.dispatchEvent(new Event('change',{bubbles:true})); })()`,
-  );
-  await until(`document.body.innerText.includes('Choose a JPG')`);
-  await evaluate(
-    `(async () => { const bytes = await (await fetch('/icons/postparse-192.png')).arrayBuffer(); const transfer = new DataTransfer(); transfer.items.add(new File([bytes],'sample.png',{type:'image/png'})); const input = document.querySelector('input[type=file]'); input.files = transfer.files; input.dispatchEvent(new Event('change',{bubbles:true})); })()`,
-  );
-  await until(`document.body.innerText.includes('Check your document')`);
-  await clickText("Decode it");
-  await until(`document.body.innerText.includes('Demo progress · uploading')`);
-  await clickText("Cancel");
-  await until(
-    `!![...document.querySelectorAll('button')].find(e=>e.textContent==='Decode it')`,
-  );
-  await clickText("Decode it");
-  for (const stage of ["uploading", "reading", "decoding", "done"])
-    await until(`document.body.innerText.includes('Demo progress · ${stage}')`);
-  await until(`location.pathname === '/app/analysis/sample'`);
-  await until(`document.body.innerText.includes('Your HOA is asking')`);
-  await clickText("Deadlines");
-  await until(`document.body.innerText.includes('22 days left')`);
-  await clickText("Actions");
-  await until(`document.body.innerText.includes('Ask for clarification')`);
-  await clickText("Suggested replies");
-  await until(`document.body.innerText.includes('Nothing is sent for you')`);
-  await clickText("Copy draft");
-  await until(
-    `document.body.innerText.includes('clipboard') || document.body.innerText.includes('Copy is unavailable')`,
-  );
-  await clickText("Your dashboard");
-  await until(
-    `location.pathname === '/app' && document.body.innerText.includes('1 of 3')`,
-  );
-  assert.ok(
-    await evaluate(`document.body.innerText.includes('Sample HOA letter')`),
-  );
-  await responsive("/app/analysis/sample", "results");
-  await navigate("/app/analysis/missing");
-  await until(`document.body.innerText.includes('couldn’t find')`);
+  assert.equal(envelope.status, 401);
+  assert.equal(envelope.code, "UNAUTHENTICATED");
+  assert.ok(envelope.requestId, "Error body carries a request ID");
+  assert.equal(envelope.requestId, envelope.header);
   await navigate("/");
   await until(`!!navigator.serviceWorker.controller`);
   const cachesList = await evaluate(
@@ -295,7 +252,7 @@ try {
     downloadThroughput: 0,
     uploadThroughput: 0,
   });
-  await cdp("Page.navigate", { url: origin + "/app" });
+  await cdp("Page.navigate", { url: origin + "/pricing" });
   await until(`document.body.innerText.toLowerCase().includes('offline')`);
   await cdp("Network.emulateNetworkConditions", {
     offline: false,
@@ -313,9 +270,6 @@ try {
     },
     workerSession,
   );
-  await navigate("/app");
-  await clickText("Sign out");
-  await until(`location.pathname === '/signin'`);
   await navigate("/app");
   await until(`location.pathname === '/signin'`);
   assert.deepEqual(errors, []);

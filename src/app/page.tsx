@@ -31,7 +31,7 @@ import { taxCodes } from "@/lib/postparse/codes/tax";
 export const metadata: Metadata = {
   title: "PostParse — Make sense of your mail",
   description:
-    "Snap any bill. Decode it in seconds. Plain-English help with medical bills, parking tickets, tax notices, and HOA letters. Explore the PostParse preview.",
+    "Snap any bill. Decode it in seconds. Plain-English help with medical bills, parking tickets, tax notices, and HOA letters.",
 };
 
 const documentTypes = [
@@ -93,10 +93,10 @@ export default function Home() {
   return (
     <main>
       <section
-        className="container-page grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.08fr_1fr] lg:gap-14 lg:py-24"
+        className="container-page grid gap-12 py-14 sm:py-20 lg:grid-cols-[1.08fr_1fr] lg:items-start lg:gap-14 lg:py-24"
         aria-labelledby="hero-heading"
       >
-        <div>
+        <div className="lg:pt-9">
           <p className="eyebrow mb-6 flex items-center gap-2">
             <span
               className="size-2 rounded-full bg-accent"
@@ -132,8 +132,8 @@ export default function Home() {
             3 free analyses per calendar month. No card needed.
           </p>
           <p className="muted mt-3 max-w-md text-xs leading-relaxed">
-            You’re exploring a preview. Scanning opens a guided demo, not a live
-            analysis of your document.
+            Your document is uploaded privately, analyzed, and kept in your
+            history.
           </p>
         </div>
 
@@ -447,7 +447,7 @@ export default function Home() {
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-primary-foreground/80">
                 Start with 3 free analyses per calendar month. Pro is
-                $4.99/month. Explore the preview before you decide.
+                $4.99/month when you need unlimited analyses.
               </p>
             </div>
             <div className="flex flex-col items-start gap-4 md:items-center">

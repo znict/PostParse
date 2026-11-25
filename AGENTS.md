@@ -26,13 +26,13 @@ Do not swap, add, or replace any item below without explicit owner approval.
 - **Next.js 16** (App Router) + **React 19** + **TypeScript (strict)**
 - **Tailwind CSS 4** + **shadcn/ui** (components in `src/components/ui/`)
 - **PWA:** web manifest + service worker (cache name `postparse-v1`) + install prompt
-- **Database:** PostgreSQL on **Neon** (serverless, scale-to-zero) via **Prisma**
+- **Database:** PostgreSQL on **Neon** via **Prisma** — it is plain Postgres over TCP and works unchanged from the VPS; never move Postgres onto the VPS
 - **Auth:** Auth.js (NextAuth v5) — email magic links via Resend + Google OAuth (no extra vendor)
 - **Payments:** **Stripe** Checkout + Customer Portal + webhooks (Checkout only — no card data ever touches our servers)
 - **Email:** **Resend** (receipts, deadline reminders)
 - **Analytics / monitoring:** **PostHog** + **Sentry** (both on free tiers)
-- **File storage:** Vercel Blob (private; signed URLs) — assumed default, confirm with owner
-- **Hosting:** Vercel — assumed default, confirm with owner
+- **File storage:** local private directory on the VPS (`UPLOAD_DIR`, outside the web root); originals are served ONLY via the owner-authenticated streaming route `GET /api/documents/[id]` — no signed URLs, no static serving
+- **Hosting:** Namecheap VPS (Ubuntu) — Node standalone build behind Apache, managed by systemd (see `deploy/`); TLS via Let's Encrypt with the Certbot Apache plugin (auto-renew) and HTTP→HTTPS redirect. HTTPS is mandatory: the PWA service worker and camera capture require a secure context.
 
 ### Mobile
 - **Flutter**, single codebase for Android & iOS
@@ -46,6 +46,11 @@ Next.js app lives at the repo root; the Flutter app is added under `mobile/` in 
 ```
 /                              ← repo root = web app
 ├── AGENTS.md                  ← this file
+├── deploy/                    ← VPS deployment (created in Phase 3c)
+│   ├── apache.conf            ← Apache vhost: reverse proxy to :3000, TLS termination, gzip, 15 MB request body limit
+│   ├── postparse.service      ← systemd unit (User=postparse, Restart=always, EnvironmentFile=.env)
+│   ├── deploy.sh              ← git pull → pnpm install --frozen-lockfile → prisma migrate deploy → build → systemctl restart postparse
+│   └── backup.sh              ← nightly encrypted UPLOAD_DIR backup to off-VPS object storage (rclone)
 ├── src/
 │   ├── app/
 │   │   ├── page.tsx           ← landing: hero "Snap any bill. Decode it in seconds."
@@ -56,7 +61,9 @@ Next.js app lives at the repo root; the Flutter app is added under `mobile/` in 
 │   │       ├── analyze/route.ts
 │   │       ├── history/route.ts
 │   │       ├── analysis/[id]/route.ts
+│   │       ├── documents/[id]/route.ts    ← streams the original file from UPLOAD_DIR (owner-only)
 │   │       ├── usage/route.ts
+│   │       ├── reminders/cron/route.ts
 │   │       └── stripe/{checkout,portal,webhook}/route.ts
 │   ├── components/
 │   │   ├── ui/                ← shadcn/ui primitives (generated; rarely hand-edited)
@@ -95,6 +102,7 @@ If a demo/prototype already exists in the repo, treat its `src/lib/postparse/` a
 - **Copy voice:** plain US English, second person, short sentences. Hero is verbatim: "Snap any bill. Decode it in seconds."
 - **Formats:** currency USD only (`$4.99`); dates `MM/DD/YYYY`; deadline countdowns as "12 days left".
 - **Required disclaimer** visible on every results screen: PostParse is not legal, medical, or tax advice.
+- **Language:** all agent responses, code comments, commit messages, and documentation are in US English. All user-facing copy is US English (per this section).
 - Never ship placeholder copy (lorem ipsum, TODO, "XXX") to users.
 
 ## 5. Domain Knowledge — the Moat (do not lose it)
@@ -118,7 +126,7 @@ This US-specific document intelligence is PostParse's differentiator. It lives a
 Implement exactly this shape (adjust field types as needed, keep the entities):
 
 - **User** — `id`, unique `email`, optional `name`, `createdAt`
-- **Document** — `id`, `userId`, `type` (`medical_bill | parking_ticket | tax_notice | hoa_letter | unknown`), `fileUrl`, `mimeType`, `sizeBytes`, `createdAt`
+- **Document** — `id`, `userId`, `type` (`medical_bill | parking_ticket | tax_notice | hoa_letter | unknown`), `fileUrl`, `mimeType`, `sizeBytes`, `createdAt` — `fileUrl` stores the server-side path inside `UPLOAD_DIR`, never a public URL
 - **Analysis** — `id`, `documentId`, `userId`, `summary` (Json), `deadlines` (Json: `[{ label, date, source, daysLeft }]`), `actions` (Json: `[{ step, howTo, urgency }]`), `replies` (Json: `[{ scenario, draftText }]`), `model`, `inputTokens`, `outputTokens`, `createdAt`
 - **Subscription** — `id`, unique `userId`, unique `stripeCustomerId`, unique `stripeSubscriptionId`, `status` (`active | trialing | past_due | canceled | none`), `plan` (`free | pro`), `currentPeriodEnd`
 - **Usage** — `id`, `userId`, `period` (month bucket `"YYYY-MM"`), `count`, with a unique constraint on `(userId, period)` — this powers the 3-free-analyses-per-month limit
@@ -134,21 +142,25 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 | POST | `/api/analyze` | Upload + analyze. Enforce auth, file limits, monthly quota (atomic check-and-increment BEFORE any LLM spend), and per-IP rate limiting. |
 | GET | `/api/history` | Paginated list of the user's analyses. |
 | GET | `/api/analysis/[id]` | Single analysis (owner-only access). |
+| GET | `/api/documents/[id]` | Streams the user's original document from `UPLOAD_DIR`. Owner-only, `cache-control: no-store`, `Content-Disposition: inline`. The ONLY way file contents leave the server. |
 | GET | `/api/usage` | Current month usage + plan + quota. |
 | POST | `/api/stripe/checkout` | Create a Checkout session for Pro ($4.99/mo). |
 | POST | `/api/stripe/portal` | Customer Portal session. |
 | POST | `/api/stripe/webhook` | Signature-verified; handles `checkout.session.completed`, `customer.subscription.updated|deleted`, `invoice.payment_failed`. Stripe webhooks are the ONLY source of truth for subscription state. |
-| POST | `/api/reminders/cron` | Scan upcoming deadlines, send Resend reminder emails. |
+| POST | `/api/reminders/cron` | Scan upcoming deadlines, send Resend reminder emails. Must reject requests without `Authorization: Bearer CRON_SECRET`; triggered by the system crontab (see `deploy/`). |
 
 **Conventions:**
 - Success responses: `{ data: ... }`. Errors: `{ error: { code, message } }` with codes `UNAUTHENTICATED`, `QUOTA_EXCEEDED`, `RATE_LIMITED`, `FILE_TOO_LARGE`, `UNSUPPORTED_MEDIA`, `ANALYSIS_FAILED`, `STRIPE_ERROR`.
 - Money math in integer cents; never floats.
 - The free-tier limit (3/month) is enforced server-side and atomically (Prisma transaction on the `Usage` table) — client-side checks are UX only.
+- The in-memory per-IP rate limiter is acceptable for a single Node process (it resets on restart — acceptable at this scale); if multiple instances ever run, move counters into Postgres.
 - Mobile note: iOS/Android sales of the digital subscription must use platform IAP (or RevenueCat). Linking the mobile app to Stripe Checkout alone violates App Store / Play policy. Flag this decision to the owner before Phase 7.
 
 ## 8. AI Analysis Pipeline Rules
 
+- The model comes from `LLM_MODEL` (default `gemini-3.5-flash-lite`); never hardcode a model ID. Log the model name + input/output token counts on every Analysis row.
 - Use a **vision-capable LLM**; input is the original photo/PDF page, not OCR text alone.
+- Request structured output (`responseSchema` / JSON mode) in addition to the zod validation below. Retry with exponential backoff on 429/503, then fail gracefully with `ANALYSIS_FAILED`.
 - Output must be **strict JSON** matching the Analysis shape; validate with **zod**. On validation failure, retry once, then fail gracefully with `ANALYSIS_FAILED`.
 - Every extracted field carries `source`: a short verbatim quote from the document.
 - Missing data → `null` + `confidence: "low"`. Never guess.
@@ -160,12 +172,14 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 
 - Upload limits: max 10 MB; mime whitelist `image/jpeg`, `image/png`, `image/heic`, `application/pdf`.
 - Strip EXIF metadata (including GPS) server-side before storing originals.
-- Originals live in **private** blob storage; access only via short-TTL signed URLs.
-- Account deletion purges documents, analyses, and blobs within 30 days.
+- Originals live in a **private** directory on the VPS (`UPLOAD_DIR`), never under `public/`; they leave the server only through `GET /api/documents/[id]` (owner-only).
+- Account deletion purges documents, analyses, and stored files within 30 days.
 - Rate limits: `/api/analyze` at 10/hour per IP on top of the monthly quota.
 - Sentry `beforeSend` scrubbing enabled; no PHI/PII in logs, analytics, or URLs.
 - Secrets only in environment variables; `.env*` is git-ignored; keep `.env.example` current. If a secret leaks, report to the owner immediately.
 - Stripe Checkout only — the server never touches raw card data (keeps us in PCI SAQ-A).
+- **VPS hardening:** ufw allows only 22/80/443; SSH key-only auth (password login disabled); unattended-upgrades enabled; the app runs as a non-root user via systemd.
+- **Backups:** nightly encrypted backup of `UPLOAD_DIR` to off-VPS object storage (rclone → S3-compatible, e.g. Backblaze B2); account deletion purges backups within the same 30-day window; the database is covered by Neon point-in-time restore. Rehearse one full restore before launch.
 
 ## 10. Build Roadmap — Work Strictly In This Order
 
@@ -178,6 +192,8 @@ Complete one phase fully (including its acceptance criteria) before starting the
 **Phase 2 — Web frontend, UI & UX.** Production landing (hero verbatim, "Not a contract scanner." differentiator cards, pricing), auth flow, dashboard, upload (camera + file), results page (Summary / Deadlines / Actions / Suggested replies), usage meter, PWA manifest + service worker `postparse-v1` + install prompt. Brand tokens per §4. Accept: responsive at 375 / 768 / 1280 px, PWA installs, no hydration errors, no new console errors.
 
 **Phase 3 — Web backend & API.** All routes per §7 with auth, zod-validated LLM pipeline (§8), atomic quota enforcement, Stripe checkout/portal/webhook, Resend emails (receipt + deadline reminder cron), PostHog + Sentry wired. Accept: 4th free analysis in a month returns `QUOTA_EXCEEDED`; webhook flips subscription status end-to-end in Stripe test mode; every route returns the typed error envelope.
+
+**Phase 3c — VPS production deploy.** Create `deploy/` per §3; provision the Ubuntu VPS (ufw, SSH keys, non-root user, Node LTS, Apache2 with mod_proxy, Certbot with the Apache plugin); point the domain A record at the VPS IP; install the systemd service; set up the nightly backup job and the crontab entry that POSTs `/api/reminders/cron` with `Authorization: Bearer CRON_SECRET` (2 AM America/New_York); deploy using `prisma migrate deploy` (never `migrate dev`). If the VPS has only 2 GB RAM, build on a dev machine and rsync the standalone output (or add a 2 GB swap file). Accept: site serves over HTTPS; survives reboot; one restore-from-backup rehearsed; the cron reminder email fires; the Stripe dashboard webhook destination exists for `https://<domain>/api/stripe/webhook` and `STRIPE_WEBHOOK_SECRET` is swapped to the dashboard `whsec_` value.
 
 **Phase 4 — Flutter scaffold + folder structure.** `flutter create` under `mobile/`; feature-first layout per §3; brand tokens stubbed. Accept: `flutter run` shows a placeholder shell; `flutter analyze` clean.
 
@@ -192,19 +208,25 @@ After each phase, print a short summary: files created/changed and how to test.
 ## 11. Environment Variables (`.env.example` must list all of these)
 
 ```
-DATABASE_URL=                 # Neon pooled connection string
-DIRECT_URL=                   # Neon direct connection (migrations)
-AUTH_SECRET=                  # Auth.js
+DATABASE_URL=                    # Neon pooled connection string
+DIRECT_URL=                      # Neon direct connection (migrations)
+AUTH_SECRET=                     # Auth.js
+AUTH_URL=                        # canonical origin, e.g. https://postparse.app — required for Auth.js v5 behind the Apache reverse proxy
+AUTH_TRUST_HOST=true             # required behind the reverse proxy
+AUTH_GOOGLE_ID=                  # Google OAuth client ID
+AUTH_GOOGLE_SECRET=              # Google OAuth client secret
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
-STRIPE_PRICE_PRO_MONTHLY=     # price ID for $4.99/mo
+STRIPE_PRICE_PRO_MONTHLY=        # price ID for $4.99/mo
 RESEND_API_KEY=
 EMAIL_FROM="PostParse <hello@postparse.app>"
 NEXT_PUBLIC_POSTHOG_KEY=
 NEXT_PUBLIC_POSTHOG_HOST=
 SENTRY_DSN=
-LLM_API_KEY=                  # vision-capable model provider
-BLOB_READ_WRITE_TOKEN=        # Vercel Blob
+LLM_API_KEY=                     # vision-capable model provider — use the PAID tier (free tier may use your data; paid does not)
+LLM_MODEL=gemini-3.5-flash-lite  # model ID; config only, never hardcoded (§8)
+UPLOAD_DIR=                      # VPS private uploads directory, e.g. /var/lib/postparse/uploads
+CRON_SECRET=                     # Bearer token; /api/reminders/cron must reject requests without it
 ```
 
 Only `NEXT_PUBLIC_*` values that are safe to expose may be public. Never bake publishable-vs-secret distinctions wrong.
@@ -230,3 +252,5 @@ Only `NEXT_PUBLIC_*` values that are safe to expose may be public. Never bake pu
 6. Never let `/api/analyze` run without the server-side quota check.
 7. Never block the UI during analysis — show progress states (uploading → reading → decoding → done).
 8. Never edit `src/components/ui/*` shadcn primitives by hand; compose them in `src/components/postparse/*` instead.
+9. Never hardcode the LLM model ID or provider endpoints — they come from `LLM_MODEL` and env config (§8, §11).
+10. Never serve original documents from `public/` or any static path — only via `GET /api/documents/[id]` (owner-only).

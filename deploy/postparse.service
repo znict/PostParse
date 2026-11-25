@@ -1,0 +1,23 @@
+[Unit]
+Description=PostParse web app
+After=network.target
+
+[Service]
+Type=simple
+User=postparse
+Group=postparse
+WorkingDirectory=/srv/postparse
+EnvironmentFile=/etc/postparse/postparse.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /srv/postparse/node_modules/next/dist/bin/next start --port 3000 --hostname 127.0.0.1
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/postparse
+
+[Install]
+WantedBy=multi-user.target

@@ -12,7 +12,7 @@ import { CheckoutButton } from "@/components/postparse/checkout-button";
 export const metadata: Metadata = {
   title: "Pricing — PostParse",
   description:
-    "Start with 3 free analyses per calendar month or explore PostParse Pro at $4.99/month. Payments are not enabled in this preview.",
+    "Start with 3 free analyses per calendar month or get PostParse Pro at $4.99/month for unlimited analyses.",
 };
 
 const freeFeatures = [
@@ -33,17 +33,17 @@ const questions = [
   {
     question: "What does one analysis include?",
     answer:
-      "An analysis brings together a plain-English summary, supported deadline details, suggested actions, and reply drafts. Missing or unclear information is flagged for you to verify on the original letter. This preview uses a clearly labeled example, not a live analysis of your file.",
+      "An analysis brings together a plain-English summary, supported deadline details, suggested actions, and reply drafts. Missing or unclear information is flagged for you to verify on the original letter.",
   },
   {
     question: "When do my free analyses reset?",
     answer:
-      "The Free plan includes 3 analyses per calendar month. It is a monthly allowance, not a one-time trial. The preview’s usage display is for demonstration and is not a live billing record.",
+      "The Free plan includes 3 analyses per calendar month. It is a monthly allowance, not a one-time trial. Your count resets at the start of each calendar month.",
   },
   {
-    question: "Will I be charged if I try Pro here?",
+    question: "How does billing work?",
     answer:
-      "No. This is a product preview. The Pro button shows a checkout preview message; it does not collect payment details, charge you, or activate a subscription. The listed Pro price is $4.99 per month.",
+      "Pro is $4.99 per month. Checkout and card details are handled by Stripe — PostParse never sees your card number. You can cancel anytime from the billing portal in your dashboard.",
   },
   {
     question: "Is PostParse a substitute for professional advice?",
@@ -72,7 +72,7 @@ export default function PricingPage() {
         </p>
         <p className="mt-6 inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/15 px-4 py-2 text-xs font-medium">
           <CircleHelp aria-hidden="true" className="size-3.5 shrink-0" />
-          Product preview · Payments are not enabled
+          3 free analyses every month · No card needed
         </p>
       </section>
 
@@ -122,7 +122,7 @@ export default function PricingPage() {
                 <ArrowRight aria-hidden="true" className="size-4" />
               </Link>
               <p className="muted mt-3 text-sm leading-relaxed">
-                No card needed. Explore the guided demo.
+                No card needed. Start with 3 analyses this month.
               </p>
             </div>
           </article>
@@ -145,7 +145,7 @@ export default function PricingPage() {
               <span className="muted text-sm">/ month</span>
             </p>
             <p className="muted mt-3 text-sm">
-              Monthly subscription. Preview it before you decide.
+              Unlimited analyses. Cancel anytime.
             </p>
             <ul className="my-8 flex-1 space-y-4 border-t border-border pt-7">
               {proFeatures.map((feature) => (
@@ -165,9 +165,8 @@ export default function PricingPage() {
           </article>
         </div>
         <p className="muted mx-auto mt-7 max-w-2xl text-center text-xs leading-relaxed">
-          Plan details describe the PostParse experience. In this preview,
-          sign-in, analysis, and checkout are demonstrations. No real
-          subscription is created.
+          Pro renews monthly until you cancel. Manage or cancel from the billing
+          portal in your dashboard.
         </p>
       </section>
 

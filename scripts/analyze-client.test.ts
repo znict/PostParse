@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isApiError } from "../src/lib/postparse/contracts";
+import { validateUpload } from "../src/lib/postparse/analyze-client";
 import {
-  analyzeClient,
-  billingClient,
-  sampleAnalysis,
-  validateUpload,
-  type Stage,
-} from "../src/lib/postparse/analyze-client";
+  daysUntil,
+  deadlineDerivation,
+  formatUsDate,
+  parseUsDate,
+} from "../src/lib/postparse/dates";
+import {
+  deadlineBadge,
+  documentTypeLabel,
+  formatCents,
+} from "../src/lib/postparse/display";
 
 test("upload boundaries reject empty, oversized, and unsupported files", () => {
   assert.match(
@@ -29,6 +35,7 @@ test("upload boundaries reject empty, oversized, and unsupported files", () => {
     "image/jpeg",
     "image/png",
     "image/heic",
+    "image/heif",
     "application/pdf",
   ])
     assert.equal(
@@ -36,47 +43,52 @@ test("upload boundaries reject empty, oversized, and unsupported files", () => {
       null,
     );
 });
-test("demo exposes progress, fixture, and in-memory history without remote calls", async () => {
-  assert.equal((await analyzeClient.history()).length, 0);
-  const phases: Stage[] = [];
-  const result = await analyzeClient.analyze(
-    new File(["sample"], "sample.png", { type: "image/png" }),
-    (stage) => phases.push(stage),
-    new AbortController().signal,
-  );
-  assert.deepEqual(phases, ["uploading", "reading", "decoding", "done"]);
-  assert.equal(result.id, "sample");
-  assert.equal((await analyzeClient.history()).length, 1);
-  assert.equal((await analyzeClient.usage()).count, 1);
-  assert.equal(await analyzeClient.getAnalysis("missing"), null);
+
+test("deadline arithmetic uses the printed date, not today", () => {
+  const notice = parseUsDate("11/02/2026");
+  const deadline = parseUsDate("12/02/2026");
+  assert.ok(notice && deadline);
+  assert.equal((deadline.getTime() - notice.getTime()) / 86_400_000, 30);
   assert.equal(
-    (await analyzeClient.getAnalysis(result.id))?.model,
-    "local-fixture",
+    daysUntil(deadline, new Date("2026-11-10T18:30:00Z")),
+    22,
   );
+  assert.equal(daysUntil(deadline, new Date("2026-11-10T00:00:00Z")), 22);
+  assert.equal(formatUsDate(deadline), "12/02/2026");
 });
-test("aborted analysis does not advance", async () => {
-  const controller = new AbortController();
-  controller.abort();
-  await assert.rejects(
-    analyzeClient.analyze(
-      new File(["sample"], "sample.png", { type: "image/png" }),
-      () => assert.fail("Unexpected progress"),
-      controller.signal,
-    ),
-    { name: "AbortError" },
-  );
+
+test("derivation always cites the notice date and asks for verification", () => {
+  const derivation = deadlineDerivation({
+    date: "12/02/2026",
+    noticeDate: "11/02/2026",
+    referenceDays: 30,
+    daysLeft: 22,
+    now: new Date("2026-11-10T12:00:00Z"),
+  });
+  assert.match(derivation!, /Notice dated 11\/02\/2026 \+ 30 days/);
+  assert.match(derivation!, /22 days left as of 11\/10\/2026/);
+  assert.match(derivation!, /Verify the date on your original document/);
 });
-test("fictional deadline arithmetic uses the notice date and explicit sample reference date", () => {
-  const notice = Date.UTC(2026, 10, 2);
-  const deadline = Date.UTC(2026, 11, 2);
-  assert.equal((deadline - notice) / 86_400_000, 30);
+
+test("invalid printed dates resolve to null instead of a guessed date", () => {
+  assert.equal(parseUsDate("02/30/2026"), null);
+  assert.equal(parseUsDate("2026-11-02"), null);
+  assert.equal(parseUsDate(""), null);
+});
+
+test("display helpers keep unknown values explicit", () => {
+  assert.equal(formatCents(null), null);
+  assert.equal(formatCents(499), "$4.99");
+  assert.equal(deadlineBadge(null), "Date not stated");
+  assert.equal(deadlineBadge(0), "Due today");
+  assert.equal(deadlineBadge(-3), "3 days past the date");
+  assert.equal(documentTypeLabel("unknown"), "Document");
+});
+
+test("error envelopes are distinguishable from success envelopes", () => {
   assert.equal(
-    (deadline - Date.UTC(2026, 10, 10)) / 86_400_000,
-    sampleAnalysis.deadlines[0].daysLeft,
+    isApiError({ error: { code: "QUOTA_EXCEEDED", message: "x", requestId: "r" } }),
+    true,
   );
-  assert.equal(sampleAnalysis.summary.amount, null);
-  assert.equal(sampleAnalysis.summary.confidence, "low");
-});
-test("checkout explicitly does not charge", async () => {
-  assert.match((await billingClient.checkout()).message, /not been charged/);
+  assert.equal(isApiError({ data: { ok: true } }), false);
 });

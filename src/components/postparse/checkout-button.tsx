@@ -2,7 +2,7 @@
 
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { billingClient } from "@/lib/postparse/analyze-client";
+import { ApiClientError, billingClient } from "@/lib/postparse/analyze-client";
 
 export function CheckoutButton() {
   const messageId = useId();
@@ -17,13 +17,19 @@ export function CheckoutButton() {
     setMessage("");
 
     try {
-      const result = await billingClient.checkout();
-      setMessage(result.message);
-    } catch {
-      setMessage(
-        "The checkout preview could not open. Payments are not enabled in this preview. Please try again.",
-      );
-    } finally {
+      const { url } = await billingClient.checkout();
+      window.location.assign(url);
+    } catch (cause) {
+      if (cause instanceof ApiClientError) {
+        if (cause.code === "UNAUTHENTICATED") {
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Full navigation is required so Auth.js can evaluate the session cookie.
+          window.location.assign("/signin?next=/pricing");
+          return;
+        }
+        setMessage(cause.message);
+      } else {
+        setMessage("We could not open checkout. Please try again.");
+      }
       inFlight.current = false;
       setPending(false);
     }
@@ -41,7 +47,7 @@ export function CheckoutButton() {
       >
         {pending ? (
           <>
-            Opening preview
+            Opening checkout
             <LoaderCircle
               aria-hidden="true"
               className="size-4 motion-safe:animate-spin"
@@ -49,7 +55,7 @@ export function CheckoutButton() {
           </>
         ) : (
           <>
-            Preview Pro checkout
+            Upgrade to Pro
             <ArrowRight aria-hidden="true" className="size-4" />
           </>
         )}
@@ -61,7 +67,8 @@ export function CheckoutButton() {
         aria-atomic="true"
         className="mt-3 text-sm leading-relaxed text-muted-foreground"
       >
-        {message || "Preview mode. No payment or subscription will be created."}
+        {message ||
+          "Secure checkout by Stripe. Cancel anytime from your account."}
       </p>
     </div>
   );

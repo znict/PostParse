@@ -1,29 +1,93 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { ArrowRight, FileText, Plus, ScanLine } from "lucide-react";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  ArrowRight,
+  FileText,
+  LoaderCircle,
+  Plus,
+  ScanLine,
+} from "lucide-react";
 import { Progress } from "@/components/ui/progress";
-import { analyzeClient, type Analysis } from "@/lib/postparse/analyze-client";
+import {
+  analyzeClient,
+  ApiClientError,
+  billingClient,
+  type Analysis,
+  type UsageSummary,
+} from "@/lib/postparse/analyze-client";
+import {
+  documentTypeLabel,
+  formatIsoDate,
+} from "@/lib/postparse/display";
+
+type DashboardData = { items: Analysis[]; usage: UsageSummary };
+
+function CheckoutNotice() {
+  const searchParams = useSearchParams();
+  if (searchParams.get("checkout") !== "success") return null;
+  return (
+    <p
+      role="status"
+      className="mb-8 rounded-xl border border-primary/20 bg-primary/5 px-5 py-3 text-sm text-primary-deep"
+    >
+      Payment received. Your Pro plan turns on as soon as Stripe confirms it —
+      refresh in a moment if it still shows Free.
+    </p>
+  );
+}
+
 export default function Dashboard() {
-  const [data, setData] = useState<{
-    items: Analysis[];
-    count: number;
-    limit: number;
-  } | null>(null);
-  const [error, setError] = useState(false);
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [error, setError] = useState("");
+  const [portalBusy, setPortalBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
   useEffect(() => {
     let active = true;
     Promise.all([analyzeClient.history(), analyzeClient.usage()])
       .then(([items, usage]) => {
-        if (active) setData({ items, ...usage });
+        if (active) setData({ items, usage });
       })
-      .catch(() => {
-        if (active) setError(true);
+      .catch((cause) => {
+        if (!active) return;
+        if (cause instanceof ApiClientError && cause.code === "UNAUTHENTICATED") {
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- Full navigation is required so Auth.js can re-evaluate the session cookie.
+          window.location.assign("/signin?next=/app");
+          return;
+        }
+        setError(
+          cause instanceof ApiClientError
+            ? cause.message
+            : "We could not load your dashboard. Please reload to try again.",
+        );
       });
     return () => {
       active = false;
     };
   }, []);
+
+  async function openPortal() {
+    if (portalBusy) return;
+    setPortalBusy(true);
+    setNotice("");
+    try {
+      const { url } = await billingClient.portal();
+      window.location.assign(url);
+    } catch (cause) {
+      setNotice(
+        cause instanceof ApiClientError
+          ? cause.message
+          : "We could not open the billing portal. Please try again.",
+      );
+      setPortalBusy(false);
+    }
+  }
+
+  const usage = data?.usage;
+  const isPro = usage?.plan === "pro";
+
   return (
     <main className="min-h-[70vh] bg-muted/40 py-12">
       <div className="container-page">
@@ -40,10 +104,20 @@ export default function Dashboard() {
             Scan a bill
           </Link>
         </div>
-        <div className="mb-8 rounded-xl border border-primary/20 bg-primary/5 px-5 py-3 text-sm text-primary-deep">
-          Demo mode · Results are fictional. No documents leave your device.
-          Demo history resets when you reload.
-        </div>
+
+        <Suspense fallback={null}>
+          <CheckoutNotice />
+        </Suspense>
+
+        {notice ? (
+          <p
+            role="status"
+            className="mb-8 rounded-xl border border-primary/20 bg-primary/5 px-5 py-3 text-sm text-primary-deep"
+          >
+            {notice}
+          </p>
+        ) : null}
+
         <div className="grid gap-6 md:grid-cols-[1fr_320px]">
           <section className="panel">
             <div className="flex items-center justify-between">
@@ -52,10 +126,10 @@ export default function Dashboard() {
             </div>
             {error ? (
               <p role="alert" className="py-12">
-                We could not load your dashboard. Please reload to try again.
+                {error}
               </p>
             ) : !data ? (
-              <p role="status" className="py-12 muted">
+              <p role="status" className="muted py-12">
                 Loading your dashboard…
               </p>
             ) : data.items.length ? (
@@ -66,13 +140,16 @@ export default function Dashboard() {
                       className="flex items-center justify-between gap-4 py-5"
                       href={`/app/analysis/${item.id}`}
                     >
-                      <div>
-                        <p className="font-medium">Sample HOA letter</p>
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">
+                          {item.summary.title}
+                        </p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          11/10/2026 · Sample analysis
+                          {documentTypeLabel(item.documentType)} ·{" "}
+                          {formatIsoDate(item.createdAt)}
                         </p>
                       </div>
-                      <ArrowRight size={18} />
+                      <ArrowRight size={18} className="shrink-0" />
                     </Link>
                   </li>
                 ))}
@@ -95,31 +172,78 @@ export default function Dashboard() {
               </div>
             )}
           </section>
+
           <aside className="space-y-6">
             <section className="panel">
-              <p className="eyebrow">Free plan</p>
-              <h2 className="text-xl font-semibold">
-                Room for a little clarity
-              </h2>
-              <p className="mt-5 text-sm">
-                {data
-                  ? `${data.count} of ${data.limit} free analyses this month`
-                  : "Loading your usage…"}
-              </p>
-              <Progress
-                aria-label="Monthly analysis usage"
-                className="mt-3"
-                value={data ? (data.count / data.limit) * 100 : 0}
-              />
-              <p className="muted mt-3 text-xs">
-                Your free allowance resets each calendar month.
-              </p>
-              <Link
-                className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-deep"
-                href="/pricing"
-              >
-                Explore Pro · $4.99/mo <ArrowRight size={15} />
-              </Link>
+              {!usage ? (
+                <>
+                  <p className="eyebrow">Your plan</p>
+                  <p role="status" className="muted mt-4 text-sm">
+                    Loading your usage…
+                  </p>
+                </>
+              ) : isPro || usage.unlimited ? (
+                <>
+                  <p className="eyebrow">PostParse Pro</p>
+                  <h2 className="text-xl font-semibold">
+                    Unlimited analyses
+                  </h2>
+                  <p className="muted mt-4 text-sm">
+                    Your Pro plan is active. Scan as many documents as you need.
+                  </p>
+                  <button
+                    className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-deep disabled:opacity-70"
+                    onClick={() => void openPortal()}
+                    disabled={portalBusy}
+                    aria-busy={portalBusy}
+                  >
+                    {portalBusy ? (
+                      <>
+                        Opening portal
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-4 motion-safe:animate-spin"
+                        />
+                      </>
+                    ) : (
+                      <>
+                        Manage subscription <ArrowRight size={15} />
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="eyebrow">Free plan</p>
+                  <h2 className="text-xl font-semibold">
+                    {usage.quotaExceeded
+                      ? "You have used this month’s free analyses"
+                      : "Room for a little clarity"}
+                  </h2>
+                  <p className="mt-5 text-sm">
+                    {usage.count} of {usage.limit} free analyses this month
+                  </p>
+                  <Progress
+                    aria-label="Monthly analysis usage"
+                    className="mt-3"
+                    value={Math.min(100, (usage.count / usage.limit) * 100)}
+                  />
+                  <p className="muted mt-3 text-xs">
+                    {usage.quotaExceeded
+                      ? "Upgrade to Pro to keep analyzing documents today."
+                      : "Your free allowance resets each calendar month."}
+                  </p>
+                  <Link
+                    className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary-deep"
+                    href="/pricing"
+                  >
+                    {usage.quotaExceeded
+                      ? "Get PostParse Pro"
+                      : "Explore Pro · $4.99/mo"}{" "}
+                    <ArrowRight size={15} />
+                  </Link>
+                </>
+              )}
             </section>
             <p className="px-2 text-sm leading-relaxed text-muted-foreground">
               You stay in control. Always check the original document before

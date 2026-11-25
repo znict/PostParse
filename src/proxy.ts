@@ -1,12 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 
-// A forgeable demo cookie gates the preview only; Phase 3 must replace it with verified Auth.js sessions.
-export function proxy(request: NextRequest) {
-  if (request.cookies.get("postparse_demo")?.value !== "1") {
-    const url = new URL("/signin", request.url);
-    url.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(url);
-  }
-  return NextResponse.next();
-}
+export default auth((request) => {
+  if (request.auth) return NextResponse.next();
+
+  const url = new URL("/signin", request.nextUrl.origin);
+  url.searchParams.set("next", request.nextUrl.pathname);
+  return NextResponse.redirect(url);
+});
+
 export const config = { matcher: ["/app/:path*"] };

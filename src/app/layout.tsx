@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import manifest from "./manifest";
 import "./globals.css";
-import { SiteHeader, SiteFooter } from "@/components/postparse/site-shell";
+import { SiteFooter } from "@/components/postparse/site-shell";
+import { SiteHeader } from "@/components/postparse/site-header";
 import { InstallPrompt } from "@/components/postparse/install-prompt";
 
 export const metadata: Metadata = {

@@ -2,13 +2,19 @@ import "dotenv/config";
 import { db } from "../lib/db";
 
 async function main() {
-  await db.user.upsert({
+  const user = await db.user.upsert({
     where: { email: "demo@postparse.example" },
     update: {},
     create: {
       email: "demo@postparse.example",
       name: "PostParse Demo",
     },
+  });
+
+  await db.subscription.upsert({
+    where: { userId: user.id },
+    update: {},
+    create: { userId: user.id, status: "none", plan: "free" },
   });
 }
 
