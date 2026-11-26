@@ -18,7 +18,9 @@ Android build flavors live in `android/app/build.gradle.kts`:
 | prod   | `app.postparse`     | PostParse      |
 
 Because flavors are defined, every Android build command needs `--flavor dev`
-or `--flavor prod`.
+or `--flavor prod`. Without it, Gradle exits without producing an APK and
+Flutter prints the misleading "Gradle build failed to produce an .apk file"
+error.
 
 ## iOS flavors (not set up yet)
 

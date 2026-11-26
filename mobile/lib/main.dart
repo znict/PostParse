@@ -33,6 +33,8 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
 
+  static const List<String> _sectionTitles = ['Capture', 'History', 'Settings'];
+
   static const List<NavigationDestination> _destinations = [
     NavigationDestination(
       icon: Icon(Icons.document_scanner_outlined),
@@ -54,12 +56,22 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Center(
-        child: Text(
-          AppConfig.appName,
-          style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                color: brandTeal,
-                fontWeight: FontWeight.w700,
-              ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              AppConfig.appName,
+              style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    color: brandTeal,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${_sectionTitles[_selectedIndex]} coming soon',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
         ),
       ),
       bottomNavigationBar: NavigationBar(
