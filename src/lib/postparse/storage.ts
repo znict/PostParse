@@ -43,6 +43,20 @@ export async function readDocument(key: string) {
   return readFile(resolvedPath(key));
 }
 
+// Unlike deleteDocument, failures propagate: a deletion the user asked for must
+// never report success while the original file is still on disk.
+export async function purgeDocument(key: string) {
+  await rm(resolvedPath(key), { force: true });
+}
+
+export async function purgeUserFiles(userId: string) {
+  if (!/^[A-Za-z0-9_-]+$/.test(userId)) throw new Error("Invalid user id.");
+  await rm(resolvedPath(`documents/${userId}`), {
+    recursive: true,
+    force: true,
+  });
+}
+
 export async function deleteDocument(key: string) {
   const target = resolvedPath(key);
   try {

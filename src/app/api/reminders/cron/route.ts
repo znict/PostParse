@@ -15,6 +15,7 @@ import { toAnalysisDto } from "@/lib/postparse/dto";
 export const runtime = "nodejs";
 
 const REMINDER_DAYS = new Set([7, 3, 1]);
+const PAGE_SIZE = 200;
 
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET?.trim();
@@ -52,89 +53,98 @@ export async function POST(request: Request) {
 
     const appUrl = getAppOrigin(request);
     const cutoff = new Date(Date.now() - 200 * 86_400_000);
-    const rows = await db.analysis.findMany({
-      where: { createdAt: { gte: cutoff } },
-      include: {
-        user: { select: { email: true, name: true } },
-        document: { select: { type: true } },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 500,
-    });
 
+    let scanned = 0;
     let sent = 0;
     let failed = 0;
     let skipped = 0;
 
-    for (const row of rows) {
-      let analysis;
-      try {
-        analysis = toAnalysisDto(row);
-      } catch {
-        skipped += 1;
-        continue;
-      }
+    // Walk every analysis in the window page by page. A fixed `take` here would
+    // silently stop sending reminders for older analyses once there are more
+    // recent ones than the page size.
+    let cursor: string | undefined;
+    do {
+      const rows = await db.analysis.findMany({
+        where: { createdAt: { gte: cutoff } },
+        include: {
+          user: { select: { email: true, name: true } },
+          document: { select: { type: true } },
+        },
+        orderBy: { id: "asc" },
+        take: PAGE_SIZE,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      });
 
-      for (const deadline of analysis.deadlines) {
-        const parsed = parseUsDate(deadline.date);
-        if (!parsed) continue;
+      cursor = rows.length === PAGE_SIZE ? rows[rows.length - 1].id : undefined;
+      scanned += rows.length;
 
-        const daysLeft = daysUntil(parsed);
-        if (!REMINDER_DAYS.has(daysLeft) || !deadline.date) continue;
-
-        let reminderId: string;
+      for (const row of rows) {
+        let analysis;
         try {
-          const reminder = await db.reminder.create({
-            data: {
-              userId: row.userId,
-              analysisId: row.id,
-              deadlineLabel: deadline.label,
-              deadlineDate: deadline.date,
-              daysBefore: daysLeft,
-            },
-          });
-          reminderId = reminder.id;
-        } catch (error) {
-          if (isUniqueViolation(error)) {
-            skipped += 1;
-            continue;
+          analysis = toAnalysisDto(row);
+        } catch {
+          skipped += 1;
+          continue;
+        }
+
+        for (const deadline of analysis.deadlines) {
+          const parsed = parseUsDate(deadline.date);
+          if (!parsed) continue;
+
+          const daysLeft = daysUntil(parsed);
+          if (!REMINDER_DAYS.has(daysLeft) || !deadline.date) continue;
+
+          let reminderId: string;
+          try {
+            const reminder = await db.reminder.create({
+              data: {
+                userId: row.userId,
+                analysisId: row.id,
+                deadlineLabel: deadline.label,
+                deadlineDate: deadline.date,
+                daysBefore: daysLeft,
+              },
+            });
+            reminderId = reminder.id;
+          } catch (error) {
+            if (isUniqueViolation(error)) {
+              skipped += 1;
+              continue;
+            }
+            throw error;
           }
-          throw error;
-        }
 
-        const mail = reminderEmail({
-          name: row.user.name,
-          title: analysis.summary.title,
-          date: deadline.date,
-          daysLeft,
-          analysisId: row.id,
-          appUrl,
-        });
+          const mail = reminderEmail({
+            name: row.user.name,
+            title: analysis.summary.title,
+            date: deadline.date,
+            daysLeft,
+            analysisId: row.id,
+            appUrl,
+          });
 
-        try {
-          await sendEmail({
-            to: row.user.email,
-            subject: mail.subject,
-            text: mail.text,
-          });
-          sent += 1;
-        } catch (error) {
-          failed += 1;
-          await db.reminder
-            .delete({ where: { id: reminderId } })
-            .catch(() => undefined);
-          captureServerError(error, {
-            requestId,
-            route: "reminders:send",
-          });
+          try {
+            await sendEmail({
+              to: row.user.email,
+              subject: mail.subject,
+              text: mail.text,
+            });
+            sent += 1;
+          } catch (error) {
+            failed += 1;
+            await db.reminder
+              .delete({ where: { id: reminderId } })
+              .catch(() => undefined);
+            captureServerError(error, {
+              requestId,
+              route: "reminders:send",
+            });
+          }
         }
       }
-    }
+    } while (cursor);
 
-    return apiSuccess(
-      { scanned: rows.length, sent, failed, skipped },
-      requestId,
-    );
+    return apiSuccess({ scanned, sent, failed, skipped }, requestId);
   } catch (error) {
     return handleApiError(
       error,

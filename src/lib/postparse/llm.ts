@@ -7,12 +7,7 @@ import type {
   DocumentType,
 } from "@/lib/postparse/contracts";
 import { normalizeCodes } from "@/lib/postparse/codes";
-import {
-  daysUntil,
-  deadlineDerivation,
-  formatUsDate,
-  parseUsDate,
-} from "@/lib/postparse/dates";
+import { buildDeadline } from "@/lib/postparse/deadlines";
 
 export class LlmNotConfiguredError extends Error {
   constructor() {
@@ -232,41 +227,6 @@ async function callProvider(
     model: payload.model || model,
     inputTokens: payload.usage?.prompt_tokens ?? 0,
     outputTokens: payload.usage?.completion_tokens ?? 0,
-  };
-}
-
-function buildDeadline(
-  raw: RawAnalysis["deadlines"][number],
-  now: Date,
-): AnalysisDeadline {
-  const noticeDate = parseUsDate(raw.noticeDate) ? raw.noticeDate : null;
-  let date = parseUsDate(raw.date) ? raw.date : null;
-
-  if (!date && noticeDate && raw.referenceDays) {
-    const base = parseUsDate(noticeDate);
-    if (base) {
-      const computed = new Date(
-        base.getTime() + raw.referenceDays * 86_400_000,
-      );
-      date = formatUsDate(computed);
-    }
-  }
-
-  const parsed = parseUsDate(date);
-  const daysLeft = parsed ? daysUntil(parsed, now) : null;
-
-  return {
-    label: raw.label,
-    date,
-    daysLeft,
-    source: raw.source,
-    derivation: deadlineDerivation({
-      date,
-      noticeDate,
-      referenceDays: raw.referenceDays,
-      daysLeft,
-      now,
-    }),
   };
 }
 

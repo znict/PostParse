@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "hooks:install": "node scripts/install-pre-commit.mjs",
     "test:guard": "node --test scripts/check-staged-postgres-credentials.test.mjs",
-    "test:ui": "tsx --test scripts/analyze-client.test.ts scripts/sanitize.test.ts scripts/security.test.ts scripts/storage.test.ts",
+    "test:ui": "tsx --test scripts/analyze-client.test.ts scripts/sanitize.test.ts scripts/security.test.ts scripts/storage.test.ts scripts/client-ip.test.ts scripts/deadlines.test.ts scripts/codes.test.ts",
     "test:browser": "node scripts/browser-smoke.mjs",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",

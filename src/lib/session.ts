@@ -30,7 +30,15 @@ export async function getRequestUser(request?: Request) {
     });
   }
 
-  return getSessionUser();
+  // Web sessions are 30-day JWTs, so the cookie can outlive the account (for
+  // example after the user deletes it). Confirm the user still exists.
+  const sessionUser = await getSessionUser();
+  if (!sessionUser?.id) return null;
+
+  return db.user.findUnique({
+    where: { id: sessionUser.id },
+    select: { id: true, email: true, name: true },
+  });
 }
 
 export async function requireUserId(

@@ -25,10 +25,19 @@ export async function getPlan(userId: string): Promise<Plan> {
   return subscription && isProSubscription(subscription) ? "pro" : "free";
 }
 
+// Optional ceiling for Pro users, set with PRO_FAIR_USE_LIMIT. Unset means no
+// cap. Pro usage is counted either way so cost per user stays visible.
+export function proFairUseLimit() {
+  const raw = process.env.PRO_FAIR_USE_LIMIT?.trim();
+  if (!raw) return null;
+  const value = Number.parseInt(raw, 10);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
 export async function consumeAnalysisQuota(userId: string) {
   const plan = await getPlan(userId);
   const period = currentPeriod();
-  if (plan === "pro") return { plan, period };
+  const limit = plan === "pro" ? proFairUseLimit() : FREE_MONTHLY_LIMIT;
 
   await db.$transaction(async (tx) => {
     const usage = await tx.usage.upsert({
@@ -37,10 +46,12 @@ export async function consumeAnalysisQuota(userId: string) {
       update: { count: { increment: 1 } },
     });
 
-    if (usage.count > FREE_MONTHLY_LIMIT) {
+    if (limit !== null && usage.count > limit) {
       throw new ApiHttpError(
         "QUOTA_EXCEEDED",
-        "You have used all 3 free analyses this month. Upgrade to Pro for unlimited analyses.",
+        plan === "pro"
+          ? `You have reached this month's fair-use limit of ${limit} analyses. The count resets at the start of next month.`
+          : "You have used all 3 free analyses this month. Upgrade to Pro for unlimited analyses.",
       );
     }
   });
