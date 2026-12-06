@@ -1,8 +1,13 @@
-import type { ApiErrorCode, ApiErrorBody, ApiSuccessBody } from "@/lib/postparse/contracts";
+import type {
+  ApiErrorCode,
+  ApiErrorBody,
+  ApiSuccessBody,
+} from "@/lib/postparse/contracts";
 import { captureServerError } from "@/lib/observability";
 
 const STATUS: Record<ApiErrorCode, number> = {
   UNAUTHENTICATED: 401,
+  INVALID_TOKEN: 400,
   QUOTA_EXCEEDED: 402,
   RATE_LIMITED: 429,
   FILE_TOO_LARGE: 413,
@@ -44,11 +49,7 @@ export function apiError(
   return Response.json(body, { status, headers: headers(requestId) });
 }
 
-export function apiSuccess<T>(
-  data: T,
-  requestId: string,
-  status = 200,
-) {
+export function apiSuccess<T>(data: T, requestId: string, status = 200) {
   const body: ApiSuccessBody<T> = { data };
   return Response.json(body, { status, headers: headers(requestId) });
 }

@@ -10,12 +10,19 @@ export function currentPeriod(now = new Date()) {
   return `${year}-${month}`;
 }
 
+export function isProSubscription(subscription: {
+  plan: string;
+  revenueCatActive: boolean;
+}) {
+  return subscription.plan === "pro" || subscription.revenueCatActive;
+}
+
 export async function getPlan(userId: string): Promise<Plan> {
   const subscription = await db.subscription.findUnique({
     where: { userId },
-    select: { plan: true },
+    select: { plan: true, revenueCatActive: true },
   });
-  return subscription?.plan === "pro" ? "pro" : "free";
+  return subscription && isProSubscription(subscription) ? "pro" : "free";
 }
 
 export async function consumeAnalysisQuota(userId: string) {
@@ -54,11 +61,12 @@ export async function getUsageSummary(userId: string) {
     db.usage.findUnique({ where: { userId_period: { userId, period } } }),
     db.subscription.findUnique({
       where: { userId },
-      select: { plan: true },
+      select: { plan: true, revenueCatActive: true },
     }),
   ]);
 
-  const plan: Plan = subscription?.plan === "pro" ? "pro" : "free";
+  const plan: Plan =
+    subscription && isProSubscription(subscription) ? "pro" : "free";
   const count = usage?.count ?? 0;
 
   return {

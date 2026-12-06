@@ -6,6 +6,17 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>app.postparse.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>postparse</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleDisplayName</key>
 	<string>PostParse</string>
 	<key>CFBundleExecutable</key>
@@ -24,6 +35,10 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of your bill or letter to analyze it in PostParse.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo of your bill or letter to analyze it in PostParse.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

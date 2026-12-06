@@ -11,13 +11,16 @@ import { toAnalysisDto } from "@/lib/postparse/dto";
 export const runtime = "nodejs";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const requestId = createRequestId();
 
   try {
-    const userId = await requireUserId("Sign in to view this analysis.");
+    const userId = await requireUserId(
+      "Sign in to view this analysis.",
+      request,
+    );
 
     const { id } = await context.params;
     const row = await db.analysis.findFirst({

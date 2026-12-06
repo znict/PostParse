@@ -36,6 +36,7 @@ Do not swap, add, or replace any item below without explicit owner approval.
 
 ### Mobile
 - **Flutter**, single codebase for Android & iOS
+- **Auth:** Google sign-in **and** email magic link (new users are created on first successful sign-in — sign-up and sign-in are the same flow). Both end in a short-lived JWT from the `POST /api/auth/mobile` endpoint family, stored in flutter_secure_storage and sent as `Authorization: Bearer`; no session cookies in the app.
 - **Firebase** — push notifications via FCM (deadline reminders), only if/when needed
 - Talks to the same Next.js API as the web app; no separate mobile backend
 
@@ -56,8 +57,12 @@ Next.js app lives at the repo root; the Flutter app is added under `mobile/` in 
 │   │   ├── page.tsx           ← landing: hero "Snap any bill. Decode it in seconds."
 │   │   ├── pricing/           ← plans, Pro $4.99/mo, Stripe checkout entry
 │   │   ├── app/               ← authed area: dashboard, history, upload, results
-│   │   │   └── analysis/[id]/ ← single decode result page
+│   │   │   ├── analysis/[id]/ ← single decode result page
+│   │   │   └── auth/mobile/   ← magic-link handoff page: opens the app via deep link, falls back to web sign-in
 │   │   └── api/
+│   │       ├── auth/mobile/route.ts            ← POST: Google ID token → short-lived JWT
+│   │       ├── auth/mobile/email-link/route.ts ← POST: send magic-link email (rate-limited, no account enumeration)
+│   │       ├── auth/mobile/verify/route.ts     ← POST: one-time email token → short-lived JWT
 │   │       ├── analyze/route.ts
 │   │       ├── history/route.ts
 │   │       ├── analysis/[id]/route.ts
@@ -130,6 +135,7 @@ Implement exactly this shape (adjust field types as needed, keep the entities):
 - **Analysis** — `id`, `documentId`, `userId`, `summary` (Json), `deadlines` (Json: `[{ label, date, source, daysLeft }]`), `actions` (Json: `[{ step, howTo, urgency }]`), `replies` (Json: `[{ scenario, draftText }]`), `model`, `inputTokens`, `outputTokens`, `createdAt`
 - **Subscription** — `id`, unique `userId`, unique `stripeCustomerId`, unique `stripeSubscriptionId`, `status` (`active | trialing | past_due | canceled | none`), `plan` (`free | pro`), `currentPeriodEnd`
 - **Usage** — `id`, `userId`, `period` (month bucket `"YYYY-MM"`), `count`, with a unique constraint on `(userId, period)` — this powers the 3-free-analyses-per-month limit
+- **MobileAuthTokens** — `id`, `email`, `tokenHash` (SHA-256 of the one-time token — the raw token is NEVER stored), `expiresAt`, `usedAt`, `createdAt` — single-use email magic-link tokens for mobile sign-in/sign-up
 
 Every Prisma change ships with a migration (`prisma migrate dev --name <change>`) and an updated `seed.ts`.
 
@@ -147,6 +153,9 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 | POST | `/api/stripe/checkout` | Create a Checkout session for Pro ($4.99/mo). |
 | POST | `/api/stripe/portal` | Customer Portal session. |
 | POST | `/api/stripe/webhook` | Signature-verified; handles `checkout.session.completed`, `customer.subscription.updated|deleted`, `invoice.payment_failed`. Stripe webhooks are the ONLY source of truth for subscription state. |
+| POST | `/api/auth/mobile` | Mobile sign-in exchange: Google ID token (audience check must accept the web, Android, AND iOS Google client IDs) → short-lived JWT signed with `AUTH_SECRET`. Public; Google-verified tokens only. |
+| POST | `/api/auth/mobile/email-link` | Send a magic-link email for mobile sign-in/sign-up. Rate-limited per email AND per IP; ALWAYS responds with the same generic success — never reveal whether an account exists. |
+| POST | `/api/auth/mobile/verify` | Exchange a single-use email token (10-minute TTL, SHA-256-hashed in `MobileAuthTokens`) for the same JWT. Creates the User on first sign-in. |
 | POST | `/api/reminders/cron` | Scan upcoming deadlines, send Resend reminder emails. Must reject requests without `Authorization: Bearer CRON_SECRET`; triggered by the system crontab (see `deploy/`). |
 
 **Conventions:**
@@ -154,6 +163,7 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 - Money math in integer cents; never floats.
 - The free-tier limit (3/month) is enforced server-side and atomically (Prisma transaction on the `Usage` table) — client-side checks are UX only.
 - The in-memory per-IP rate limiter is acceptable for a single Node process (it resets on restart — acceptable at this scale); if multiple instances ever run, move counters into Postgres.
+- Mobile auth: route protection accepts EITHER the Auth.js web session cookie OR the mobile bearer JWT. Web cookie behavior must never change when mobile auth evolves. Google and email flows produce the identical JWT.
 - Mobile note: iOS/Android sales of the digital subscription must use platform IAP (or RevenueCat). Linking the mobile app to Stripe Checkout alone violates App Store / Play policy. Flag this decision to the owner before Phase 7.
 
 ## 8. AI Analysis Pipeline Rules
@@ -175,6 +185,7 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 - Originals live in a **private** directory on the VPS (`UPLOAD_DIR`), never under `public/`; they leave the server only through `GET /api/documents/[id]` (owner-only).
 - Account deletion purges documents, analyses, and stored files within 30 days.
 - Rate limits: `/api/analyze` at 10/hour per IP on top of the monthly quota.
+- **Mobile magic-link tokens:** single-use, 10-minute TTL, stored only as SHA-256 hashes; the email-link endpoint is rate-limited per email and per IP and always returns a generic response (no account enumeration); handoff to the app uses the `postparse://auth?token=…` custom scheme now, upgrading to Android App Links / iOS Universal Links once release fingerprints and the Apple Team ID exist.
 - Sentry `beforeSend` scrubbing enabled; no PHI/PII in logs, analytics, or URLs.
 - Secrets only in environment variables; `.env*` is git-ignored; keep `.env.example` current. If a secret leaks, report to the owner immediately.
 - Stripe Checkout only — the server never touches raw card data (keeps us in PCI SAQ-A).
@@ -201,7 +212,7 @@ Complete one phase fully (including its acceptance criteria) before starting the
 
 **Phase 6 — Mobile design, UI & UX.** Screens: capture, preview/confirm, decode progress, results, history, paywall, settings — same brand tokens and copy as web. Accept: `flutter analyze` clean; runs on Android emulator and iOS simulator; visual match to the web brand.
 
-**Phase 7 — App ↔ API integration.** Auth, multipart upload → analyze → results, history sync, usage display, subscription purchase (resolve the IAP-vs-Stripe decision from §7 first), FCM reminders. Accept: end-to-end on a real device — photo in, JSON decode out, identical to web results; `QUOTA_EXCEEDED` triggers the paywall gracefully; offline/error states designed, not crashed.
+**Phase 7 — App ↔ API integration.** Auth (Google sign-in AND email magic-link sign-in — both end in the same bearer JWT per §7; a new email user's account is created on first successful sign-in), multipart upload → analyze → results, history sync, usage display, subscription purchase via RevenueCat (platform IAP — never Stripe Checkout links on mobile), FCM reminders. Accept: end-to-end on a real device for BOTH sign-in methods — photo in, JSON decode out, identical to web results; a fresh email user is created on first magic-link sign-in; `QUOTA_EXCEEDED` triggers the paywall gracefully; offline/error states designed, not crashed.
 
 After each phase, print a short summary: files created/changed and how to test.
 

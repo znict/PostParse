@@ -1,0 +1,17 @@
+-- CreateTable
+CREATE TABLE "MobileAuthTokens" (
+    "id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MobileAuthTokens_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "MobileAuthTokens_tokenHash_key" ON "MobileAuthTokens"("tokenHash");
+
+-- CreateIndex
+CREATE INDEX "MobileAuthTokens_email_createdAt_idx" ON "MobileAuthTokens"("email", "createdAt");

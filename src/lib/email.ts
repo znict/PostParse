@@ -81,3 +81,27 @@ export function reminderEmail({
     ].join("\n"),
   };
 }
+
+export function mobileMagicLinkEmail({
+  url,
+  minutes,
+}: {
+  url: string;
+  minutes: number;
+}) {
+  return {
+    subject: "Your PostParse sign-in link",
+    text: [
+      "Hi there,",
+      "",
+      "Tap the link below to sign in to PostParse on your phone. It opens the app automatically.",
+      "",
+      url,
+      "",
+      `This link works once and expires in ${minutes} minutes.`,
+      "If you didn't request it, you can ignore this email.",
+      "",
+      "PostParse is not legal, medical, or tax advice.",
+    ].join("\n"),
+  };
+}

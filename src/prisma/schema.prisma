@@ -148,6 +148,9 @@ model Subscription {
   status               SubscriptionStatus @default(none)
   plan                 Plan               @default(free)
   currentPeriodEnd     DateTime?
+  revenueCatAppUserId  String?            @unique
+  revenueCatActive     Boolean            @default(false)
+  revenueCatPeriodEnd  DateTime?
   receiptSentAt        DateTime?
   user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -160,4 +163,15 @@ model Usage {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, period])
+}
+
+model MobileAuthTokens {
+  id        String    @id @default(cuid())
+  email     String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, createdAt])
 }

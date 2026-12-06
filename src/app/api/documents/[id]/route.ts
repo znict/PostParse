@@ -16,13 +16,16 @@ const EXTENSIONS: Record<string, string> = {
 };
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const requestId = createRequestId();
 
   try {
-    const userId = await requireUserId("Sign in to view this document.");
+    const userId = await requireUserId(
+      "Sign in to view this document.",
+      request,
+    );
 
     const { id } = await context.params;
     const document = await db.document.findFirst({

@@ -9,17 +9,19 @@ export async function enforceRateLimit(
   request: Request,
   bucketName: string,
   limit = 10,
+  subject?: string,
 ) {
   const forwarded = request.headers.get("x-forwarded-for");
   const first = forwarded?.split(",")[0]?.trim();
   const real = request.headers.get("x-real-ip")?.trim();
   const ip = first || real || "unknown";
+  const identity = subject ?? ip;
 
   const windowMs = rateLimitWindowSeconds() * 1000;
   const now = Date.now();
   const bucket = Math.floor(now / windowMs);
   const resetAt = new Date((bucket + 1) * windowMs);
-  const key = `${bucketName}:${ip}:${bucket}`;
+  const key = `${bucketName}:${identity}:${bucket}`;
 
   const row = await db.rateLimit.upsert({
     where: { key },
@@ -35,6 +37,8 @@ export async function enforceRateLimit(
   }
 
   void db.rateLimit
-    .deleteMany({ where: { resetAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } } })
+    .deleteMany({
+      where: { resetAt: { lt: new Date(now - 24 * 60 * 60 * 1000) } },
+    })
     .catch(() => undefined);
 }

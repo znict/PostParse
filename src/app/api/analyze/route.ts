@@ -32,7 +32,10 @@ export async function POST(request: Request) {
   const started = Date.now();
 
   try {
-    const userId = await requireUserId("Sign in to analyze a document.");
+    const userId = await requireUserId(
+      "Sign in to analyze a document.",
+      request,
+    );
 
     await enforceRateLimit(request, "analyze", 10);
 

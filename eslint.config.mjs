@@ -21,5 +21,6 @@ export default defineConfig([
     "coverage/**",
     "next-env.d.ts",
     "src/generated/prisma/**",
+    "mobile/**",
   ]),
 ]);

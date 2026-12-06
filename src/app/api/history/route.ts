@@ -15,7 +15,10 @@ export async function GET(request: Request) {
   const requestId = createRequestId();
 
   try {
-    const userId = await requireUserId("Sign in to see your history.");
+    const userId = await requireUserId(
+      "Sign in to see your history.",
+      request,
+    );
 
     const url = new URL(request.url);
     const page = positiveInt(url.searchParams.get("page"), 1, 10_000);

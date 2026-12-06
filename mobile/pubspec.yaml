@@ -24,12 +24,24 @@ dependencies:
   image_picker: 1.2.4
   # Keychain/Keystore storage for the auth session token.
   flutter_secure_storage: 11.2.0
-  # Firebase initialization required by messaging.
-  firebase_core: 5.2.0
-  # Push notifications for deadline reminders (wired in Phase 7).
-  firebase_messaging: 17.1.0
   # Annotations for generated API model (de)serialization.
   json_annotation: 4.12.0
+  # Immutable unions and value types for API and UI state.
+  freezed_annotation: 3.1.0
+  # Google ID-token sign-in through the native account picker.
+  google_sign_in: 7.2.0
+  # Crash and error reporting with a scrubbed event pipeline.
+  sentry_flutter: 10.7.0
+  # RevenueCat purchase, restore, and entitlement state.
+  purchases_flutter: 12.0.0
+  # Re-encodes captured images to remove EXIF before upload.
+  flutter_image_compress: 2.5.1
+  # Persistent, non-sensitive offline cache for history.
+  shared_preferences: 2.5.6
+  # MIME detection for upload validation.
+  mime: 2.1.0
+  # Multipart content types for the analyze request.
+  http_parser: 4.1.2
   # USD currency and MM/DD/YYYY date formatting.
   intl: 0.20.3
 
@@ -39,8 +51,10 @@ dev_dependencies:
 
   # Recommended Flutter lint set, wired in analysis_options.yaml.
   flutter_lints: 6.0.0
-  # Codegen runner for json_serializable.
+  # Codegen runner for freezed and json_serializable.
   build_runner: 2.17.1
+  # Generates immutable models and their JSON mapping.
+  freezed: 4.0.3
   # Generates Model.fromJson/toJson from json_annotation annotations.
   json_serializable: 6.15.2
 

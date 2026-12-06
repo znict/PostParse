@@ -4,11 +4,14 @@ import { requireUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 
-export async function GET() {
+export async function GET(request: Request) {
   const requestId = createRequestId();
 
   try {
-    const userId = await requireUserId("Sign in to see your usage.");
+    const userId = await requireUserId(
+      "Sign in to see your usage.",
+      request,
+    );
     return apiSuccess(await getUsageSummary(userId), requestId);
   } catch (error) {
     return handleApiError(

@@ -1,0 +1,20 @@
+
+> postparse@0.1.0 dev E:\PostParse
+> next dev
+
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.0.101:3000
+- Environments: .env
+✓ Ready in 5.1s
+✓ Running next.config.ts took 1103ms
+⚠ Slow filesystem detected. The benchmark took 322ms. If \\?\E:\PostParse\.next\dev is a network drive, consider moving it to a local folder.
+See more: https://nextjs.org/docs/app/guides/local-development
+○ Compiling instrumentation Node.js ...
+○ Compiling proxy ...
+
+○ Compiling /signin ...
+memory allocation of 395872560 bytes failed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+[?25h
+ ELIFECYCLE  Command failed with exit code 3221226505.

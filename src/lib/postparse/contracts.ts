@@ -1,11 +1,7 @@
 export type Stage = "uploading" | "reading" | "decoding" | "done";
 
 export type DocumentType =
-  | "medical_bill"
-  | "parking_ticket"
-  | "tax_notice"
-  | "hoa_letter"
-  | "unknown";
+  "medical_bill" | "parking_ticket" | "tax_notice" | "hoa_letter" | "unknown";
 
 export type Confidence = "low" | "high";
 export type Urgency = "soon" | "normal";
@@ -83,6 +79,7 @@ export type HistoryPage = {
 
 export const API_ERROR_CODES = [
   "UNAUTHENTICATED",
+  "INVALID_TOKEN",
   "QUOTA_EXCEEDED",
   "RATE_LIMITED",
   "FILE_TOO_LARGE",
