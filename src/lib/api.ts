@@ -3,6 +3,7 @@ import type {
   ApiErrorBody,
   ApiSuccessBody,
 } from "@/lib/postparse/contracts";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 import { captureServerError } from "@/lib/observability";
 
 const STATUS: Record<ApiErrorCode, number> = {
@@ -70,10 +71,7 @@ export function handleApiError(
 }
 
 export function getClientIp(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  const real = request.headers.get("x-real-ip")?.trim();
-  return first || real || "unknown";
+  return clientIpFromHeaders(request.headers);
 }
 
 export function getAppOrigin(request: Request) {

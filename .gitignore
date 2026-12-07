@@ -37,6 +37,9 @@ yarn-error.log*
 # local document storage
 /.data/
 
+# local end-to-end run logs
+.next-*-e2e.log
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

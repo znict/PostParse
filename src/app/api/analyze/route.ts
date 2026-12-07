@@ -112,9 +112,7 @@ export async function POST(request: Request) {
 
       return apiSuccess(toAnalysisDto(saved), requestId, 201);
     } catch (error) {
-      if (quota.plan === "free") {
-        await refundAnalysisQuota(userId, quota.period);
-      }
+      await refundAnalysisQuota(userId, quota.period);
       if (documentId) {
         await db.document.delete({ where: { id: documentId } }).catch(() => undefined);
       }

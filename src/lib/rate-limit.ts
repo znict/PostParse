@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { ApiHttpError } from "@/lib/api";
+import { clientIpFromHeaders } from "@/lib/client-ip";
 
 export function rateLimitWindowSeconds() {
   return 60 * 60;
@@ -11,11 +12,7 @@ export async function enforceRateLimit(
   limit = 10,
   subject?: string,
 ) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  const first = forwarded?.split(",")[0]?.trim();
-  const real = request.headers.get("x-real-ip")?.trim();
-  const ip = first || real || "unknown";
-  const identity = subject ?? ip;
+  const identity = subject ?? clientIpFromHeaders(request.headers);
 
   const windowMs = rateLimitWindowSeconds() * 1000;
   const now = Date.now();
