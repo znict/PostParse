@@ -29,6 +29,7 @@ import {
 import { taxCodes } from "@/lib/postparse/codes/tax";
 import { FadeIn } from "@/components/motion/FadeIn";
 import { Stagger, StaggerItem } from "@/components/motion/Stagger";
+import { getSessionUser } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "PostParse — Make sense of your mail",
@@ -91,7 +92,9 @@ const steps = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const user = await getSessionUser();
+  const signedIn = Boolean(user);
   return (
     <main>
       <section
@@ -125,7 +128,10 @@ export default function Home() {
           </StaggerItem>
           <StaggerItem>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <Link href="/signin" className="button-primary min-h-12 gap-2">
+              <Link
+                href={signedIn ? "/app/scan" : "/signin"}
+                className="button-primary min-h-12 gap-2"
+              >
                 Scan my first bill
                 <ArrowRight aria-hidden="true" className="size-4" />
               </Link>
@@ -147,18 +153,20 @@ export default function Home() {
               3 free analyses per calendar month. No card needed.
             </p>
           </StaggerItem>
-          <StaggerItem>
-            <p className="muted mt-3 text-sm">
-              Not ready to sign up?{" "}
-              <Link
-                href="/try"
-                className="font-semibold text-primary-deep underline underline-offset-4"
-              >
-                Try one free scan without an account
-              </Link>
-              .
-            </p>
-          </StaggerItem>
+          {!signedIn && (
+            <StaggerItem>
+              <p className="muted mt-3 text-sm">
+                Not ready to sign up?{" "}
+                <Link
+                  href="/try"
+                  className="font-semibold text-primary-deep underline underline-offset-4"
+                >
+                  Try one free scan without an account
+                </Link>
+                .
+              </p>
+            </StaggerItem>
+          )}
           <StaggerItem>
             <p className="muted mt-3 max-w-md text-xs leading-relaxed">
               Your document is uploaded privately, analyzed, and kept in your
@@ -487,7 +495,10 @@ export default function Home() {
               </p>
             </div>
             <div className="flex flex-col items-start gap-4 md:items-center">
-              <Link href="/signin" className="button-accent min-h-12 gap-2">
+              <Link
+                href={signedIn ? "/app/scan" : "/signin"}
+                className="button-accent min-h-12 gap-2"
+              >
                 Scan my first bill
                 <ArrowRight aria-hidden="true" className="size-4" />
               </Link>

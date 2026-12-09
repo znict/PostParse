@@ -29,7 +29,10 @@ if (googleId && googleSecret) {
     Google({
       clientId: googleId,
       clientSecret: googleSecret,
-      allowDangerousEmailAccountLinking: false,
+      // Google only returns verified emails, so a Google sign-in may safely
+      // attach to an existing user created via the email magic link. Without
+      // this, the same email gets OAuthAccountNotLinked and Google is unusable.
+      allowDangerousEmailAccountLinking: true,
     }),
   );
 }

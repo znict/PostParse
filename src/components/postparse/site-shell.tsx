@@ -35,9 +35,7 @@ export function SiteHeaderNav({ signedIn }: { signedIn: boolean }) {
               <Link href="/app/scan">Scan a bill</Link>
               <Link
                 href="/app/settings"
-                aria-current={
-                  path === "/app/settings" ? "page" : undefined
-                }
+                aria-current={path === "/app/settings" ? "page" : undefined}
               >
                 Settings
               </Link>
@@ -50,12 +48,15 @@ export function SiteHeaderNav({ signedIn }: { signedIn: boolean }) {
             </>
           ) : (
             <>
-              <Link
-                href="/try"
-                aria-current={path === "/try" ? "page" : undefined}
-              >
-                Try it free
-              </Link>
+              {/* Anonymous first scan is for visitors without an account. */}
+              {!signedIn && (
+                <Link
+                  href="/try"
+                  aria-current={path === "/try" ? "page" : undefined}
+                >
+                  Try it free
+                </Link>
+              )}
               <Link
                 href="/pricing"
                 aria-current={path === "/pricing" ? "page" : undefined}
@@ -93,7 +94,10 @@ export function SiteFooter() {
             aria-label="Legal"
             className="mt-3 flex gap-5 text-muted-foreground"
           >
-            <Link className="underline-offset-4 hover:underline" href="/privacy">
+            <Link
+              className="underline-offset-4 hover:underline"
+              href="/privacy"
+            >
               Privacy Policy
             </Link>
             <Link className="underline-offset-4 hover:underline" href="/terms">

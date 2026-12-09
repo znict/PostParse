@@ -2,11 +2,18 @@ import { ScanLine } from "lucide-react";
 import { SignInForm } from "./signin-form";
 
 const AUTH_ERRORS: Record<string, string> = {
-  AccessDenied: "That sign-in was cancelled. Try again or use a different method.",
+  AccessDenied:
+    "That sign-in was cancelled. Try again or use a different method.",
   Configuration:
     "Sign-in is not fully configured yet. Please contact support if this continues.",
   Verification:
     "That sign-in link has expired. Enter your email to get a new one.",
+  OAuthAccountNotLinked:
+    "This email already has an account. Sign in with an email link, then choose Google next time.",
+  OAuthSignin: "Google sign-in didn't start. Please try again.",
+  OAuthCallback: "Google sign-in didn't finish. Please try again.",
+  OAuthCallbackError: "Google sign-in didn't finish. Please try again.",
+  CallbackRouteError: "Google sign-in didn't finish. Please try again.",
 };
 
 function safeCallbackUrl(next: string | undefined): string {
