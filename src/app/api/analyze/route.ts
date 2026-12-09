@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { requireUserId } from "@/lib/session";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { toAnalysisDto } from "@/lib/postparse/dto";
+import { isFutureDay, parseReceivedAtInput } from "@/lib/postparse/dates";
 import {
   LlmNotConfiguredError,
   analyzeDocument,
@@ -61,6 +62,26 @@ export async function POST(request: Request) {
     const original = Buffer.from(await file.arrayBuffer());
     const sanitized = await sanitizeUpload(original, declared);
 
+    const receivedAtField = form.get("receivedAt");
+    let receivedAt: Date | null = null;
+    if (typeof receivedAtField === "string" && receivedAtField.trim()) {
+      receivedAt = parseReceivedAtInput(receivedAtField);
+      if (!receivedAt) {
+        throw new ApiHttpError(
+          "ANALYSIS_FAILED",
+          "Enter the date you received this document as MM/DD/YYYY.",
+          400,
+        );
+      }
+      if (isFutureDay(receivedAt)) {
+        throw new ApiHttpError(
+          "ANALYSIS_FAILED",
+          "The date you received this document cannot be in the future.",
+          400,
+        );
+      }
+    }
+
     const quota = await consumeAnalysisQuota(userId);
     let stored: { key: string } | null = null;
     let documentId: string | null = null;
@@ -75,6 +96,7 @@ export async function POST(request: Request) {
       const result = await analyzeDocument({
         buffer: sanitized.buffer,
         mimeType: sanitized.mimeType,
+        receivedAt,
       });
 
       const document = await db.document.create({
@@ -84,6 +106,7 @@ export async function POST(request: Request) {
           fileUrl: stored.key,
           mimeType: sanitized.mimeType,
           sizeBytes: sanitized.buffer.byteLength,
+          receivedAt,
         },
       });
       documentId = document.id;
@@ -100,7 +123,9 @@ export async function POST(request: Request) {
           inputTokens: result.inputTokens,
           outputTokens: result.outputTokens,
         },
-        include: { document: { select: { type: true } } },
+        include: {
+          document: { select: { type: true, receivedAt: true } },
+        },
       });
 
       await captureEvent(userId, "scan_completed", {

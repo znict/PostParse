@@ -28,6 +28,10 @@ class SessionController extends ChangeNotifier {
   String? _notice;
   bool _busy = false;
   Future<bool>? _silentAttempt;
+  /// Token currently backing the session. Async cleanups compare against it
+  /// so a stale validation/reauth failure cannot clear a newer session (for
+  /// example one established by a deep-link sign-in during cold start).
+  String? _token;
 
   SessionStatus get status => _status;
   UserProfile? get user => _user;
@@ -62,6 +66,7 @@ class SessionController extends ChangeNotifier {
     }
 
     _api.setAccessToken(token);
+    _token = token;
     _user = UserProfile(id: claims.id, email: claims.email, name: claims.name);
     _status = SessionStatus.signedIn;
     notifyListeners();
@@ -69,7 +74,7 @@ class SessionController extends ChangeNotifier {
     try {
       await _api.validateSession();
     } on ApiFailure catch (error) {
-      if (error.isAuthentication) {
+      if (error.isAuthentication && _token == token) {
         await _clearSession(
           notice: 'Your session expired. Sign in again to continue.',
         );
@@ -137,6 +142,7 @@ class SessionController extends ChangeNotifier {
 
   Future<bool> attemptSilentReauth() {
     return _silentAttempt ??= () async {
+      final tokenAtStart = _token;
       var success = false;
       try {
         if (!_google.configured) return false;
@@ -152,7 +158,7 @@ class SessionController extends ChangeNotifier {
         return false;
       } finally {
         _silentAttempt = null;
-        if (!success) {
+        if (!success && _token == tokenAtStart) {
           await _clearSession(
             notice: 'Your session expired. Sign in again to continue.',
           );
@@ -171,6 +177,7 @@ class SessionController extends ChangeNotifier {
     } finally {
       await _store.clearSessionData().catchError((_) {});
       _api.setAccessToken(null);
+      _token = null;
       _user = null;
       _notice = null;
       _status = SessionStatus.signedOut;
@@ -181,6 +188,7 @@ class SessionController extends ChangeNotifier {
 
   void _applySession(AuthSession session) {
     _api.setAccessToken(session.token);
+    _token = session.token;
     _user = session.user;
     _notice = null;
     _status = SessionStatus.signedIn;
@@ -190,6 +198,7 @@ class SessionController extends ChangeNotifier {
   Future<void> _clearSession({String? notice}) async {
     await _store.clearSessionData().catchError((_) {});
     _api.setAccessToken(null);
+    _token = null;
     _user = null;
     _notice = notice;
     _status = SessionStatus.signedOut;

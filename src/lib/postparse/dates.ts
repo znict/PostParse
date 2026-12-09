@@ -1,15 +1,8 @@
 const US_DATE = /^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])\/(\d{4})$/;
+const ISO_DATE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
-export function parseUsDate(value: string | null): Date | null {
-  if (!value) return null;
-  const match = US_DATE.exec(value.trim());
-  if (!match) return null;
-
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  const year = Number(match[3]);
+function utcDate(year: number, month: number, day: number) {
   const date = new Date(Date.UTC(year, month - 1, day));
-
   if (
     date.getUTCFullYear() !== year ||
     date.getUTCMonth() !== month - 1 ||
@@ -17,9 +10,30 @@ export function parseUsDate(value: string | null): Date | null {
   ) {
     return null;
   }
-
   return date;
 }
+
+export function parseUsDate(value: string | null): Date | null {
+  if (!value) return null;
+  const match = US_DATE.exec(value.trim());
+  if (!match) return null;
+  return utcDate(Number(match[3]), Number(match[1]), Number(match[2]));
+}
+
+export function parseIsoDate(value: string | null): Date | null {
+  if (!value) return null;
+  const match = ISO_DATE.exec(value.trim());
+  if (!match) return null;
+  return utcDate(Number(match[1]), Number(match[2]), Number(match[3]));
+}
+
+// "When did you receive this?" accepts a native date input (YYYY-MM-DD) or a
+// typed US date. Anything else is rejected rather than guessed.
+export function parseReceivedAtInput(value: string | null | undefined) {
+  if (!value) return null;
+  return parseIsoDate(value) ?? parseUsDate(value);
+}
+
 
 export function formatUsDate(date: Date) {
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
@@ -32,6 +46,15 @@ function todayUtc(now = new Date()) {
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
   );
 }
+
+export function addUtcDays(date: Date, days: number) {
+  return new Date(date.getTime() + days * 86_400_000);
+}
+
+export function isFutureDay(date: Date, now = new Date()) {
+  return date.getTime() > todayUtc(now).getTime();
+}
+
 
 export function daysUntil(date: Date, now = new Date()) {
   return Math.round((date.getTime() - todayUtc(now).getTime()) / 86_400_000);

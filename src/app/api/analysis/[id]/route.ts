@@ -25,7 +25,7 @@ export async function GET(
     const { id } = await context.params;
     const row = await db.analysis.findFirst({
       where: { id, userId },
-      include: { document: { select: { type: true } } },
+      include: { document: { select: { type: true, receivedAt: true } } },
     });
 
     if (!row) {

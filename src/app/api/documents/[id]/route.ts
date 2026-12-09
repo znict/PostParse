@@ -1,11 +1,17 @@
+import { z } from "zod";
 import {
+  ApiHttpError,
   apiError,
   apiSuccess,
   createRequestId,
   handleApiError,
 } from "@/lib/api";
 import { db } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { requireUserId } from "@/lib/session";
+import { isFutureDay, parseReceivedAtInput } from "@/lib/postparse/dates";
+import { recomputeDeadlines } from "@/lib/postparse/deadlines";
 import {
   StorageNotConfiguredError,
   purgeDocument,
@@ -91,8 +97,114 @@ export async function GET(
   }
 }
 
+// Updates the "When did you receive this?" date and recomputes every deadline
+// of the document's analyses from it (§5 rule 4).
+const patchSchema = z.object({ receivedAt: z.string().nullable() });
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const requestId = createRequestId();
+
+  try {
+    const userId = await requireUserId(
+      "Sign in to update this document.",
+      request,
+    );
+    await enforceRateLimit(request, "documents-update", 30, userId);
+
+    const body = patchSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!body.success) {
+      throw new ApiHttpError(
+        "ANALYSIS_FAILED",
+        'Send {"receivedAt":"MM/DD/YYYY"} or {"receivedAt":null}.',
+        400,
+      );
+    }
+
+    let receivedAt: Date | null = null;
+    if (body.data.receivedAt !== null) {
+      receivedAt = parseReceivedAtInput(body.data.receivedAt);
+      if (!receivedAt) {
+        throw new ApiHttpError(
+          "ANALYSIS_FAILED",
+          "Enter the date you received this document as MM/DD/YYYY.",
+          400,
+        );
+      }
+      if (isFutureDay(receivedAt)) {
+        throw new ApiHttpError(
+          "ANALYSIS_FAILED",
+          "The date you received this document cannot be in the future.",
+          400,
+        );
+      }
+    }
+
+    const { id } = await context.params;
+    const document = await db.document.findFirst({
+      where: { id, userId },
+      select: { id: true },
+    });
+    if (!document) {
+      return apiError(
+        "ANALYSIS_FAILED",
+        "We couldn't find that document.",
+        requestId,
+        404,
+      );
+    }
+
+    const analyses = await db.analysis.findMany({
+      where: { documentId: document.id, userId },
+      select: { id: true, deadlines: true },
+    });
+    const now = new Date();
+
+    await db.$transaction([
+      db.document.update({
+        where: { id: document.id },
+        data: { receivedAt },
+      }),
+      ...analyses.map((analysis) =>
+        db.analysis.update({
+          where: { id: analysis.id },
+          data: {
+            deadlines: recomputeDeadlines(
+              analysis.deadlines,
+              now,
+              receivedAt,
+            ) as Prisma.InputJsonValue,
+          },
+        }),
+      ),
+    ]);
+
+    return apiSuccess(
+      {
+        documentId: document.id,
+        receivedAt: receivedAt?.toISOString() ?? null,
+        updatedAnalyses: analyses.length,
+      },
+      requestId,
+    );
+  } catch (error) {
+    return handleApiError(
+      error,
+      requestId,
+      "documents-update",
+      "ANALYSIS_FAILED",
+      "We could not update this document. Please try again.",
+    );
+  }
+}
+
 // Deletes the original file first, then the database rows (the analysis and its
-// reminders go with the document through cascading deletes).
+// reminders go with the document through cascading deletes). The Usage ledger
+// row stays: you do not get a quota back by deleting a document.
 export async function DELETE(
   request: Request,
   context: { params: Promise<{ id: string }> },

@@ -20,16 +20,18 @@ function safeCallbackUrl(next: string | undefined): string {
 export default async function SignIn({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{ next?: string; error?: string; deleted?: string }>;
 }) {
   const params = await searchParams;
   const googleEnabled = Boolean(
     process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
   );
-  const initialError = params.error
-    ? (AUTH_ERRORS[params.error] ??
-      "We could not complete sign-in. Please try again.")
-    : null;
+  const initialError = params.deleted
+    ? "Your account and its data have been deleted."
+    : params.error
+      ? (AUTH_ERRORS[params.error] ??
+        "We could not complete sign-in. Please try again.")
+      : null;
 
   return (
     <main className="bg-muted/40 pt-8 pb-16 sm:pb-24">

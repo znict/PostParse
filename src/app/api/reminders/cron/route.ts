@@ -11,6 +11,7 @@ import { reminderEmail, sendEmail } from "@/lib/email";
 import { captureServerError } from "@/lib/observability";
 import { daysUntil, parseUsDate } from "@/lib/postparse/dates";
 import { toAnalysisDto } from "@/lib/postparse/dto";
+import { anonymousPeriod } from "@/lib/postparse/anonymous";
 
 export const runtime = "nodejs";
 
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
         where: { createdAt: { gte: cutoff } },
         include: {
           user: { select: { email: true, name: true } },
-          document: { select: { type: true } },
+          document: { select: { type: true, receivedAt: true } },
         },
         orderBy: { id: "asc" },
         take: PAGE_SIZE,
@@ -144,7 +145,22 @@ export async function POST(request: Request) {
       }
     } while (cursor);
 
-    return apiSuccess({ scanned, sent, failed, skipped }, requestId);
+    // Anonymous analyses are never persisted; only their daily IP counters
+    // remain, and those are useless once the day has passed.
+    const purgedAnonymous = await db.anonymousUsage.deleteMany({
+      where: { period: { lt: anonymousPeriod() } },
+    });
+
+    return apiSuccess(
+      {
+        scanned,
+        sent,
+        failed,
+        skipped,
+        purgedAnonymous: purgedAnonymous.count,
+      },
+      requestId,
+    );
   } catch (error) {
     return handleApiError(
       error,

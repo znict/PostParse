@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../core/api/models.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/theme/brand_tokens.dart';
+import '../../../core/widgets/app_scale_in.dart';
+import '../../../core/widgets/app_stagger.dart';
 import '../../../shared/widgets/page_content.dart';
 import '../data/purchase_service.dart';
 
@@ -107,94 +109,95 @@ class _PaywallScreenState extends State<PaywallScreen> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 680),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Clarity for your next letter',
-                      style: theme.textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Both plans help you understand what your letter says and what to do next.',
-                    ),
-                    const SizedBox(height: 24),
-                    const _PlanCard(
-                      title: 'Free',
-                      price: 'Free',
-                      description: '3 analyses per calendar month',
-                      icon: Icons.description_outlined,
-                    ),
-                    const SizedBox(height: 16),
-                    _PlanCard(
-                      title: 'Pro',
-                      price: '$price/month',
-                      description: 'Unlimited analyses',
-                      icon: Icons.auto_awesome_outlined,
-                      isPro: true,
-                    ),
-                    const SizedBox(height: 24),
-                    if (isPro)
-                      const InfoPanel(
-                        title: 'Pro is active',
-                        body: 'You have unlimited analyses. Manage or cancel the subscription in your app store account.',
-                        icon: Icons.verified_outlined,
-                      )
-                    else ...[
-                      if (_notice != null) ...[
-                        Semantics(
-                          liveRegion: true,
-                          child: InfoPanel(
-                            title: 'Purchase update',
-                            body: _notice!,
-                            icon: Icons.info_outline,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      if (!purchases.configured) ...[
-                        const InfoPanel(
-                          title: 'Purchases not available',
-                          body: 'This build does not include app store purchase configuration.',
-                          icon: Icons.storefront_outlined,
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      FilledButton(
-                        key: const Key('purchase-pro'),
-                        onPressed: _busy || !purchases.configured
-                            ? null
-                            : _purchase,
-                        child: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : Text('Subscribe for $price/month'),
+                child: AppScaleIn(
+                  child: AppStagger(
+                    children: [
+                      Text(
+                        'Clarity for your next letter',
+                        style: theme.textTheme.headlineMedium,
                       ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        key: const Key('restore-purchases'),
-                        onPressed: _busy || !purchases.configured
-                            ? null
-                            : _restore,
-                        child: const Text('Restore purchases'),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Both plans help you understand what your letter says and what to do next.',
+                      ),
+                      const SizedBox(height: 24),
+                      const _PlanCard(
+                        title: 'Free',
+                        price: 'Free',
+                        description: '3 analyses per calendar month',
+                        icon: Icons.description_outlined,
                       ),
                       const SizedBox(height: 16),
+                      _PlanCard(
+                        title: 'Pro',
+                        price: '$price/month',
+                        description: 'Unlimited analyses',
+                        icon: Icons.auto_awesome_outlined,
+                        isPro: true,
+                      ),
+                      const SizedBox(height: 24),
+                      if (isPro)
+                        const InfoPanel(
+                          title: 'Pro is active',
+                          body: 'You have unlimited analyses. Manage or cancel the subscription in your app store account.',
+                          icon: Icons.verified_outlined,
+                        )
+                      else ...[
+                        if (_notice != null) ...[
+                          Semantics(
+                            liveRegion: true,
+                            child: InfoPanel(
+                              title: 'Purchase update',
+                              body: _notice!,
+                              icon: Icons.info_outline,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        if (!purchases.configured) ...[
+                          const InfoPanel(
+                            title: 'Purchases not available',
+                            body: 'This build does not include app store purchase configuration.',
+                            icon: Icons.storefront_outlined,
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        FilledButton(
+                          key: const Key('purchase-pro'),
+                          onPressed: _busy || !purchases.configured
+                              ? null
+                              : _purchase,
+                          child: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text('Subscribe for $price/month'),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          key: const Key('restore-purchases'),
+                          onPressed: _busy || !purchases.configured
+                              ? null
+                              : _restore,
+                          child: const Text('Restore purchases'),
+                        ),
+                        const SizedBox(height: 16),
+                        const Text(
+                          'Payment is charged to your app store account. The subscription renews monthly unless canceled at least 24 hours before renewal. Manage or cancel in your app store account.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                       const Text(
-                        'Payment is charged to your app store account. The subscription renews monthly unless canceled at least 24 hours before renewal. Manage or cancel in your app store account.',
+                        'PostParse is not legal, medical, or tax advice.',
                         textAlign: TextAlign.center,
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    const Text(
-                      'PostParse is not legal, medical, or tax advice.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),

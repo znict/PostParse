@@ -49,10 +49,15 @@ void main() {
       ),
     );
     expect(find.text(SampleLetter.original), findsOneWidget);
-    await tapVisible(tester, find.text('Start sample walkthrough'));
+    await tester.ensureVisible(find.text('Start sample walkthrough'));
+    await tester.tap(find.text('Start sample walkthrough'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Sample walkthrough'), findsOneWidget);
+    // The sample scanner loops while a stage is active, so settle with
+    // bounded pumps until the final stage stops the sweep.
     await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
+    expect(find.text('Sample stage: Done'), findsOneWidget);
     await tapVisible(tester, find.text('View sample results'));
     expect(find.text('Your sample decode'), findsOneWidget);
     expect(find.text(SampleLetter.summary), findsOneWidget);
@@ -119,7 +124,9 @@ void main() {
         ),
       ),
     );
-    await tapVisible(tester, find.text('Start'));
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tapVisible(tester, find.text('Cancel walkthrough'));
     await tester.pump(const Duration(seconds: 5));
     expect(find.text('Start'), findsOneWidget);

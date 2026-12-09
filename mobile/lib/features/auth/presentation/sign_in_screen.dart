@@ -5,7 +5,10 @@ import 'package:flutter/services.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/app_controller.dart';
+import '../../../core/theme/app_motion.dart';
 import '../../../core/theme/brand_tokens.dart';
+import '../../../core/widgets/app_fade_in.dart';
+import '../../../core/widgets/pressable_scale.dart';
 import '../../../shared/widgets/page_content.dart';
 
 final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -116,17 +119,21 @@ class _SignInScreenState extends State<SignInScreen> {
   Widget build(BuildContext context) {
     final session = widget.controller.session;
     final theme = Theme.of(context);
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     return Scaffold(
       body: SafeArea(
         child: PageContent(
           children: [
             const SizedBox(height: 24),
-            Text(
-              'PostParse',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: brandTealDeep,
-                fontWeight: FontWeight.w800,
+            AppFadeIn(
+              offsetY: 4,
+              child: Text(
+                'PostParse',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  color: brandTealDeep,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             const SizedBox(height: 24),
@@ -205,7 +212,7 @@ class _SignInScreenState extends State<SignInScreen> {
               const SizedBox(height: 16),
             ],
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
+              duration: reduceMotion ? Duration.zero : AppMotion.base,
               child: _sent
                   ? _buildSentState(theme)
                   : _buildSignInSection(theme),
@@ -232,19 +239,22 @@ class _SignInScreenState extends State<SignInScreen> {
       key: const ValueKey('sign-in-actions'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          key: const Key('google-sign-in'),
-          onPressed: _busy || !widget.controller.session.googleConfigured
-              ? null
-              : () => widget.controller.signIn(),
-          icon: _busy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.login),
-          label: Text(_busy ? 'Signing in…' : 'Continue with Google'),
+        PressableScale(
+          enabled: !(_busy || !widget.controller.session.googleConfigured),
+          child: FilledButton.icon(
+            key: const Key('google-sign-in'),
+            onPressed: _busy || !widget.controller.session.googleConfigured
+                ? null
+                : () => widget.controller.signIn(),
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.login),
+            label: Text(_busy ? 'Signing in…' : 'Continue with Google'),
+          ),
         ),
         const SizedBox(height: 16),
         const Text(
@@ -255,16 +265,19 @@ class _SignInScreenState extends State<SignInScreen> {
         _RowDivider(label: 'or'),
         const SizedBox(height: 24),
         if (!_emailMode)
-          OutlinedButton.icon(
-            key: const Key('email-sign-in'),
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _emailMode = true;
-                    _error = null;
-                  }),
-            icon: const Icon(Icons.mail_outline),
-            label: const Text('Sign in with email'),
+          PressableScale(
+            enabled: !_busy,
+            child: OutlinedButton.icon(
+              key: const Key('email-sign-in'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _emailMode = true;
+                      _error = null;
+                    }),
+              icon: const Icon(Icons.mail_outline),
+              label: const Text('Sign in with email'),
+            ),
           )
         else
           _buildEmailForm(theme),
@@ -290,7 +303,6 @@ class _SignInScreenState extends State<SignInScreen> {
             decoration: const InputDecoration(
               labelText: 'Email address',
               hintText: 'you@example.com',
-              border: OutlineInputBorder(),
             ),
             onFieldSubmitted: (_) => _submitEmailLink(resend: false),
             validator: (value) {

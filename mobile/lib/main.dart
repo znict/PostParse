@@ -40,7 +40,6 @@ GoRouter _buildRouter(
   return GoRouter(
     initialLocation: '/',
     redirect: (context, state) {
-      debugPrint('PPDBG router location: ${state.uri}');
       if (state.uri.scheme == 'postparse') {
         return deepLinkLocation(state.uri.toString());
       }
@@ -80,9 +79,6 @@ GoRouter _buildRouter(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  debugPrint(
-    'PPDBG defaultRouteName: ${WidgetsBinding.instance.platformDispatcher.defaultRouteName}',
-  );
 
   Future<void> start() async {
     final controller = AppController.create();

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:postparse/core/theme/brand_tokens.dart';
+import 'package:postparse/core/theme/app_theme.dart';
 import 'package:postparse/features/history/presentation/history_screen.dart';
 import 'package:postparse/features/paywall/presentation/paywall_screen.dart';
 import 'package:postparse/features/results/presentation/analysis_results_screen.dart';
@@ -15,13 +15,7 @@ Widget _app(
   double textScale = 1,
 }) {
   return MaterialApp(
-    theme: ThemeData(
-      useMaterial3: true,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: brandTeal,
-        brightness: brightness,
-      ),
-    ),
+    theme: postParseTheme(brightness),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context)
           .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -68,6 +62,7 @@ void main() {
   ) async {
     final controller = (await tester.runAsync(buildTestController))!;
     await tester.pumpWidget(_app(PaywallScreen(controller: controller)));
+    await tester.pumpAndSettle();
 
     expect(find.text('3 analyses per calendar month'), findsOneWidget);
     expect(find.text(r'$4.99/month'), findsOneWidget);

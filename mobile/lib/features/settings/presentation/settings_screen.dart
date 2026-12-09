@@ -95,10 +95,7 @@ class SettingsScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Theme',
-                    border: OutlineInputBorder(),
-                  ),
+                  decoration: const InputDecoration(labelText: 'Theme'),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<ThemeMode>(
                       value: themeMode,
