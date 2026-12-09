@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     const [rows, total] = await Promise.all([
       db.analysis.findMany({
         where: { userId },
-        include: { document: { select: { type: true } } },
+        include: { document: { select: { type: true, receivedAt: true } } },
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * limit,
         take: limit,

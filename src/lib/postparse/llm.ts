@@ -1,13 +1,17 @@
 import { z } from "zod";
 import type {
   AnalysisAction,
-  AnalysisDeadline,
   AnalysisSummary,
   AnalysisReply,
   DocumentType,
 } from "@/lib/postparse/contracts";
 import { normalizeCodes } from "@/lib/postparse/codes";
-import { buildDeadline } from "@/lib/postparse/deadlines";
+import {
+  buildDeadline,
+  medicalAppealDeadline,
+  type RawDeadline,
+  type StoredDeadline,
+} from "@/lib/postparse/deadlines";
 
 export class LlmNotConfiguredError extends Error {
   constructor() {
@@ -53,6 +57,9 @@ const rawSchema = z.object({
         date: usDate,
         noticeDate: usDate,
         referenceDays: z.number().int().min(1).max(3650).nullable(),
+        windowBasis: z
+          .enum(["receipt_date", "printed_notice_date"])
+          .nullish(),
         source: z.string().trim().min(1).max(600),
       }),
     )
@@ -89,7 +96,7 @@ type RawAnalysis = z.infer<typeof rawSchema>;
 export type AnalysisContent = {
   documentType: DocumentType;
   summary: AnalysisSummary;
-  deadlines: AnalysisDeadline[];
+  deadlines: StoredDeadline[];
   actions: AnalysisAction[];
   replies: AnalysisReply[];
   model: string;
@@ -113,6 +120,7 @@ Return one JSON object and nothing else. Use this exact shape:
     "date": "MM/DD/YYYY" or null,
     "noticeDate": "MM/DD/YYYY" or null,
     "referenceDays": 30 or null,
+    "windowBasis": "receipt_date" | "printed_notice_date" | null,
     "source": "verbatim quote that supports the dates"
   }],
   "actions": [{"step": "...", "howTo": "...", "urgency": "soon" | "normal"}],
@@ -126,6 +134,7 @@ Rules:
 - amountCents is an integer number of US cents. Use null when no amount is stated.
 - Dates use MM/DD/YYYY. Use null when a date is not clearly printed.
 - noticeDate is the date printed on the letter. referenceDays is only the number of days the document itself states, such as "within 30 days".
+- windowBasis is "receipt_date" only when the document says the window counts from the date you received it; use "printed_notice_date" when it counts from the date on the letter; use null when the document states no window.
 - codes must be printed in the document, such as a CARC denial code, IRS notice code, or parking violation code.
 - Use "low" confidence when any key fact is missing or unclear.
 - Replies are drafts. They must ask or respond without claiming facts that are not in the document.
@@ -153,6 +162,7 @@ async function callProvider(
   buffer: Buffer,
   mimeType: string,
   attempt: number,
+  modelOverride: string | null,
 ): Promise<{ raw: RawAnalysis; model: string; inputTokens: number; outputTokens: number }> {
   const apiKey = process.env.LLM_API_KEY?.trim();
   if (!apiKey) throw new LlmNotConfiguredError();
@@ -161,7 +171,8 @@ async function callProvider(
     /\/$/,
     "",
   );
-  const model = process.env.LLM_MODEL?.trim() || "gpt-4o-mini";
+  const model =
+    modelOverride?.trim() || process.env.LLM_MODEL?.trim() || "gpt-4o-mini";
   const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
 
   const media: ContentPart =
@@ -233,17 +244,42 @@ async function callProvider(
 export async function analyzeDocument({
   buffer,
   mimeType,
+  receivedAt = null,
+  modelOverride = null,
 }: {
   buffer: Buffer;
   mimeType: string;
+  receivedAt?: Date | null;
+  modelOverride?: string | null;
 }): Promise<AnalysisContent> {
   const now = new Date();
   let lastError: unknown;
 
   for (const attempt of [1, 2]) {
     try {
-      const result = await callProvider(buffer, mimeType, attempt);
+      const result = await callProvider(buffer, mimeType, attempt, modelOverride);
       const documentType = result.raw.documentType;
+      const codes = normalizeCodes(documentType, result.raw.codes);
+
+      const rawDeadlines: RawDeadline[] = result.raw.deadlines.map(
+        (deadline) => ({
+          ...deadline,
+          windowBasis: deadline.windowBasis ?? null,
+        }),
+      );
+      const deadlines: StoredDeadline[] = rawDeadlines.map((raw) => ({
+        ...buildDeadline(raw, now, receivedAt),
+        raw,
+      }));
+
+      const appeal = medicalAppealDeadline({
+        documentType,
+        codes,
+        deadlines: rawDeadlines,
+        now,
+        receivedAt,
+      });
+      if (appeal) deadlines.push(appeal);
 
       return {
         documentType,
@@ -253,11 +289,9 @@ export async function analyzeDocument({
           source: result.raw.summary.source,
           amountCents: result.raw.summary.amountCents,
           confidence: result.raw.summary.confidence,
-          codes: normalizeCodes(documentType, result.raw.codes),
+          codes,
         },
-        deadlines: result.raw.deadlines.map((deadline) =>
-          buildDeadline(deadline, now),
-        ),
+        deadlines,
         actions: result.raw.actions,
         replies: result.raw.replies,
         model: result.model,

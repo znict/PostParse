@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Mail } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -74,6 +75,19 @@ export function SignInForm({
         Welcome to PostParse
       </h2>
       <p className="muted mt-2">Sign in without another password to remember.</p>
+      <div className="mt-5 rounded-xl bg-primary/5 p-4 text-xs leading-relaxed text-primary-deep">
+        <p className="font-bold uppercase tracking-[0.14em]">
+          What we collect
+        </p>
+        <p className="mt-2">
+          Your sign-in email, the documents you upload, and the analysis we
+          generate for them. Your document is sent to our AI provider to be
+          decoded and stored privately for your account.
+        </p>
+        <Link className="mt-2 inline-block font-semibold underline" href="/privacy">
+          Read the Privacy Policy
+        </Link>
+      </div>
       <form
         className="mt-8 space-y-4"
         onSubmit={(event) => {
@@ -123,8 +137,15 @@ export function SignInForm({
         {message}
       </p>
       <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-        By signing in you agree that PostParse can store the documents you
-        upload so you can review them later.
+        By signing in you agree to our{" "}
+        <Link className="underline" href="/terms">
+          Terms of Use
+        </Link>{" "}
+        and acknowledge our{" "}
+        <Link className="underline" href="/privacy">
+          Privacy Policy
+        </Link>
+        .
       </p>
     </section>
   );

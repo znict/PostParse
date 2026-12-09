@@ -1,5 +1,12 @@
 import { z } from "zod";
-import type { Analysis, DocumentType } from "@/lib/postparse/contracts";
+import type {
+  Analysis,
+  AnalysisAction,
+  AnalysisDeadline,
+  AnalysisReply,
+  AnalysisSummary,
+  DocumentType,
+} from "@/lib/postparse/contracts";
 
 const documentTypeSchema = z.enum([
   "medical_bill",
@@ -39,6 +46,9 @@ const contentSchema = z.object({
       daysLeft: z.number().int().nullable(),
       derivation: z.string().nullable(),
       source: z.string(),
+      basis: z
+        .enum(["received_date", "notice_date", "estimate_range"])
+        .nullish(),
     }),
   ),
   actions: z.array(
@@ -67,10 +77,22 @@ export type AnalysisRow = {
   inputTokens: number;
   outputTokens: number;
   createdAt: Date;
-  document: { type: string };
+  document: { type: string; receivedAt: Date | null };
 };
 
-export function toAnalysisDto(row: AnalysisRow): Analysis {
+export type AnalysisContentDto = {
+  summary: AnalysisSummary;
+  deadlines: AnalysisDeadline[];
+  actions: AnalysisAction[];
+  replies: AnalysisReply[];
+};
+
+export function toAnalysisContentDto(row: {
+  summary: unknown;
+  deadlines: unknown;
+  actions: unknown;
+  replies: unknown;
+}): AnalysisContentDto {
   const content = contentSchema.parse({
     summary: row.summary,
     deadlines: row.deadlines,
@@ -79,11 +101,24 @@ export function toAnalysisDto(row: AnalysisRow): Analysis {
   });
 
   return {
+    summary: content.summary,
+    deadlines: content.deadlines.map((deadline) => ({
+      ...deadline,
+      basis: deadline.basis ?? null,
+    })),
+    actions: content.actions,
+    replies: content.replies,
+  };
+}
+
+export function toAnalysisDto(row: AnalysisRow): Analysis {
+  const content = toAnalysisContentDto(row);
+
+  return {
     id: row.id,
     documentId: row.documentId,
-    documentType: documentTypeSchema.parse(
-      row.document.type,
-    ) as DocumentType,
+    documentType: documentTypeSchema.parse(row.document.type) as DocumentType,
+    receivedAt: row.document.receivedAt?.toISOString() ?? null,
     summary: content.summary,
     deadlines: content.deadlines,
     actions: content.actions,

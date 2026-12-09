@@ -1,0 +1,1456 @@
+From f5cf0baf9663c60c4f723fb6acff18629168b5ee Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 7 Dec 2026 00:45:05 +0600
+Subject: [PATCH] Harden rate limiting, deadlines, code lookup, and data
+ deletion
+
+- Rate limiting: read the last X-Forwarded-For hop (the one the proxy
+  appended) instead of the first, which callers can forge. Apache now sets
+  X-Real-IP from the socket address.
+- Deadlines: move buildDeadline into deadlines.ts. Reject dates that are
+  before the notice date or implausibly far away, keep a printed date over
+  notice date plus days, and flag disagreements in the derivation text.
+- Codes: canonicalize printed variants (CO 45, co-45, CO45, CP 2000) before
+  lookup. Add PR/CO/OA/PI group handling and 15 reason codes whose wording was
+  checked against x12.org. A bare number is never guessed into a group.
+- Quota: count Pro usage too and add an optional PRO_FAIR_USE_LIMIT cap.
+  Refund on failure for every plan.
+- Privacy: add DELETE /api/documents/[id] and DELETE /api/account (cancels
+  Stripe, removes original files, cascades database rows). Web sessions now
+  confirm the user still exists, since JWTs outlive deleted accounts.
+- Reminders: page through all analyses instead of a fixed first 500.
+- Repo: ignore and untrack the committed e2e logs.
+- Tests: add client-ip, deadlines, and codes tests to test:ui.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01KxbBwVS4VGheQ8d99Yg67s
+---
+ .env.example                         |   1 +
+ .gitignore                           |   3 +
+ .next-build-e2e.log                  |  52 ---------
+ .next-dev-e2e.log                    |  20 ----
+ .next-start-e2e.log                  |  18 ---
+ deploy/apache.conf                   |   6 +
+ package.json                         |   2 +-
+ scripts/client-ip.test.ts            |  35 ++++++
+ scripts/codes.test.ts                | 117 ++++++++++++++++++++
+ scripts/deadlines.test.ts            |  88 +++++++++++++++
+ src/app/api/account/route.ts         | 122 +++++++++++++++++++++
+ src/app/api/analyze/route.ts         |   4 +-
+ src/app/api/documents/[id]/route.ts  |  60 +++++++++-
+ src/app/api/reminders/cron/route.ts  | 150 +++++++++++++------------
+ src/lib/api.ts                       |   6 +-
+ src/lib/client-ip.ts                 |  19 ++++
+ src/lib/postparse/codes/canonical.ts |  25 +++++
+ src/lib/postparse/codes/index.ts     |  26 ++++-
+ src/lib/postparse/codes/medical.ts   | 157 +++++++++++++++++++++++++++
+ src/lib/postparse/deadlines.ts       |  96 ++++++++++++++++
+ src/lib/postparse/llm.ts             |  42 +------
+ src/lib/postparse/quota.ts           |  17 ++-
+ src/lib/postparse/storage.ts         |  14 +++
+ src/lib/rate-limit.ts                |   7 +-
+ src/lib/session.ts                   |  10 +-
+ 25 files changed, 875 insertions(+), 222 deletions(-)
+ delete mode 100644 .next-build-e2e.log
+ delete mode 100644 .next-dev-e2e.log
+ delete mode 100644 .next-start-e2e.log
+ create mode 100644 scripts/client-ip.test.ts
+ create mode 100644 scripts/codes.test.ts
+ create mode 100644 scripts/deadlines.test.ts
+ create mode 100644 src/app/api/account/route.ts
+ create mode 100644 src/lib/client-ip.ts
+ create mode 100644 src/lib/postparse/codes/canonical.ts
+ create mode 100644 src/lib/postparse/deadlines.ts
+
+diff --git a/.env.example b/.env.example
+index 9e15467..b1866b2 100644
+--- a/.env.example
++++ b/.env.example
+@@ -23,3 +23,4 @@ APP_URL= # Canonical app URL for Stripe redirects and email links
+ CRON_SECRET= # Bearer secret required by /api/reminders/cron
+ REVENUECAT_WEBHOOK_SECRET= # Bearer secret configured on the RevenueCat webhook destination
+ REVENUECAT_ENTITLEMENT_ID=pro # RevenueCat entitlement that unlocks Pro
++PRO_FAIR_USE_LIMIT= # Optional monthly analysis cap per Pro user; leave empty for no cap
+diff --git a/.gitignore b/.gitignore
+index 70ccc00..c675fd1 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -37,6 +37,9 @@ yarn-error.log*
+ # local document storage
+ /.data/
+ 
++# local end-to-end run logs
++.next-*-e2e.log
++
+ # typescript
+ *.tsbuildinfo
+ next-env.d.ts
+diff --git a/.next-build-e2e.log b/.next-build-e2e.log
+deleted file mode 100644
+index 1373432..0000000
+--- a/.next-build-e2e.log
++++ /dev/null
+@@ -1,52 +0,0 @@
+-
+-> postparse@0.1.0 build E:\PostParse
+-> next build
+-
+-▲ Next.js 16.4.6 (Turbopack)
+-- Environments: .env
+-✓ Running next.config.ts took 197ms
+-
+-  Creating an optimized production build ...
+-✓ Compiled successfully in 8.0min
+-  Running TypeScript ...
+-  Finished TypeScript in 78s ...
+-  Collecting page data using 7 workers ...
+-  Generating static pages using 7 workers (0/22) ...
+-  Generating static pages using 7 workers (5/22) 
+-  Generating static pages using 7 workers (10/22) 
+-  Generating static pages using 7 workers (16/22) 
+-✓ Generating static pages using 7 workers (22/22) in 2.8s
+-  Finalizing page optimization ...
+-
+-Route (app)
+-┌ ƒ /
+-├ ƒ /_not-found
+-├ ƒ /api/analysis/[id]
+-├ ƒ /api/analyze
+-├ ƒ /api/auth/[...nextauth]
+-├ ƒ /api/auth/mobile
+-├ ƒ /api/auth/mobile/email-link
+-├ ƒ /api/auth/mobile/verify
+-├ ƒ /api/documents/[id]
+-├ ƒ /api/history
+-├ ƒ /api/reminders/cron
+-├ ƒ /api/revenuecat/webhook
+-├ ƒ /api/stripe/checkout
+-├ ƒ /api/stripe/portal
+-├ ƒ /api/stripe/webhook
+-├ ƒ /api/usage
+-├ ƒ /app
+-├ ƒ /app/analysis/[id]
+-├ ƒ /app/scan
+-├ ƒ /auth/mobile
+-├ ○ /icon.svg
+-├ ○ /manifest.webmanifest
+-├ ƒ /pricing
+-└ ƒ /signin
+-
+-
+-ƒ Proxy (Middleware)
+-
+-○  (Static)   prerendered as static content
+-ƒ  (Dynamic)  server-rendered on demand
+-
+diff --git a/.next-dev-e2e.log b/.next-dev-e2e.log
+deleted file mode 100644
+index 8454d2d..0000000
+--- a/.next-dev-e2e.log
++++ /dev/null
+@@ -1,20 +0,0 @@
+-
+-> postparse@0.1.0 dev E:\PostParse
+-> next dev
+-
+-▲ Next.js 16.4.6 (Turbopack)
+-- Local:         http://localhost:3000
+-- Network:       http://192.168.0.101:3000
+-- Environments: .env
+-✓ Ready in 5.1s
+-✓ Running next.config.ts took 1103ms
+-⚠ Slow filesystem detected. The benchmark took 322ms. If \\?\E:\PostParse\.next\dev is a network drive, consider moving it to a local folder.
+-See more: https://nextjs.org/docs/app/guides/local-development
+-○ Compiling instrumentation Node.js ...
+-○ Compiling proxy ...
+-
+-○ Compiling /signin ...
+-memory allocation of 395872560 bytes failed
+-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+-[?25h
+- ELIFECYCLE  Command failed with exit code 3221226505.
+diff --git a/.next-start-e2e.log b/.next-start-e2e.log
+deleted file mode 100644
+index 2116c66..0000000
+--- a/.next-start-e2e.log
++++ /dev/null
+@@ -1,18 +0,0 @@
+-
+-> postparse@0.1.0 start E:\PostParse
+-> next start
+-
+-▲ Next.js 16.4.6
+-- Local:         http://localhost:3000
+-- Network:       http://192.168.0.101:3000
+-✓ Ready in 1883ms
+-✓ Running next.config.ts took 691ms
+-(node:14576) Warning: SECURITY WARNING: The SSL modes 'prefer', 'require', and 'verify-ca' are treated as aliases for 'verify-full'.
+-In the next major version (pg-connection-string v3.0.0 and pg v9.0.0), these modes will adopt standard libpq semantics, which have weaker security guarantees.
+-
+-To prepare for this change:
+-- If you want the current behavior, explicitly use 'sslmode=verify-full'
+-- If you want libpq compatibility now, use 'uselibpqcompat=true&sslmode=require'
+-
+-See https://www.postgresql.org/docs/current/libpq-ssl.html for libpq SSL mode definitions.
+-(Use `node --trace-warnings ...` to show where the warning was created)
+diff --git a/deploy/apache.conf b/deploy/apache.conf
+index abfec1c..ef40342 100644
+--- a/deploy/apache.conf
++++ b/deploy/apache.conf
+@@ -34,6 +34,12 @@
+     RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}"
+     RequestHeader set X-Forwarded-Host  "expr=%{HTTP_HOST}"
+ 
++    # Rate limiting identifies callers by IP. mod_proxy appends the real peer to
++    # X-Forwarded-For, but keeps whatever the caller sent in front of it, so the
++    # app reads only the LAST hop (src/lib/client-ip.ts). X-Real-IP is set here
++    # from the socket address so the fallback header cannot be forged either.
++    RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"
++
+     ProxyPass        / http://127.0.0.1:3000/ connectiontimeout=10 timeout=120 retry=0
+     ProxyPassReverse / http://127.0.0.1:3000/
+ 
+diff --git a/package.json b/package.json
+index 6f22135..cdd93a0 100644
+--- a/package.json
++++ b/package.json
+@@ -10,7 +10,7 @@
+     "typecheck": "tsc --noEmit",
+     "hooks:install": "node scripts/install-pre-commit.mjs",
+     "test:guard": "node --test scripts/check-staged-postgres-credentials.test.mjs",
+-    "test:ui": "tsx --test scripts/analyze-client.test.ts scripts/sanitize.test.ts scripts/security.test.ts scripts/storage.test.ts",
++    "test:ui": "tsx --test scripts/analyze-client.test.ts scripts/sanitize.test.ts scripts/security.test.ts scripts/storage.test.ts scripts/client-ip.test.ts scripts/deadlines.test.ts scripts/codes.test.ts",
+     "test:browser": "node scripts/browser-smoke.mjs",
+     "postinstall": "prisma generate",
+     "db:generate": "prisma generate",
+diff --git a/scripts/client-ip.test.ts b/scripts/client-ip.test.ts
+new file mode 100644
+index 0000000..b1970a9
+--- /dev/null
++++ b/scripts/client-ip.test.ts
+@@ -0,0 +1,35 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { clientIpFromHeaders } from "../src/lib/client-ip";
++
++test("client IP is the last forwarded hop, never a caller-supplied one", () => {
++  const headers = new Headers({
++    "x-forwarded-for": "1.2.3.4, 9.9.9.9, 203.0.113.7",
++  });
++  assert.equal(clientIpFromHeaders(headers), "203.0.113.7");
++});
++
++test("a spoofed leading hop cannot change the identity used for rate limits", () => {
++  const real = "203.0.113.7";
++  const one = new Headers({ "x-forwarded-for": `10.0.0.1, ${real}` });
++  const two = new Headers({ "x-forwarded-for": `10.0.0.2, ${real}` });
++  assert.equal(clientIpFromHeaders(one), clientIpFromHeaders(two));
++});
++
++test("a single forwarded hop is used as is", () => {
++  const headers = new Headers({ "x-forwarded-for": " 198.51.100.4 " });
++  assert.equal(clientIpFromHeaders(headers), "198.51.100.4");
++});
++
++test("empty forwarded entries are ignored", () => {
++  const headers = new Headers({ "x-forwarded-for": "198.51.100.4, ,  " });
++  assert.equal(clientIpFromHeaders(headers), "198.51.100.4");
++});
++
++test("falls back to x-real-ip, then to unknown", () => {
++  assert.equal(
++    clientIpFromHeaders(new Headers({ "x-real-ip": "192.0.2.10" })),
++    "192.0.2.10",
++  );
++  assert.equal(clientIpFromHeaders(new Headers()), "unknown");
++});
+diff --git a/scripts/codes.test.ts b/scripts/codes.test.ts
+new file mode 100644
+index 0000000..b4b17cd
+--- /dev/null
++++ b/scripts/codes.test.ts
+@@ -0,0 +1,117 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { normalizeCodes } from "../src/lib/postparse/codes";
++import { canonicalizeCode } from "../src/lib/postparse/codes/canonical";
++
++test("printed variants of a medical code resolve to one canonical code", () => {
++  for (const printed of ["CO 45", "co-45", "CO45", "CO-045", " co  45 "]) {
++    assert.equal(canonicalizeCode("medical_bill", printed), "CO-45", printed);
++  }
++
++  const result = normalizeCodes("medical_bill", [
++    { code: "CO 45", source: "CO 45 adjustment" },
++    { code: "co-45", source: "duplicate quote" },
++  ]);
++  assert.equal(result.length, 1);
++  assert.equal(result[0].code, "CO-45");
++  assert.equal(result[0].reference?.title, "A charge above the allowed amount");
++});
++
++test("a bare number is never guessed into a group", () => {
++  assert.equal(canonicalizeCode("medical_bill", "45"), "45");
++  const [match] = normalizeCodes("medical_bill", [
++    { code: "45", source: "adjustment 45" },
++  ]);
++  assert.equal(match.reference, null);
++});
++
++test("patient responsibility codes resolve from group plus reason", () => {
++  const [deductible, coinsurance, copay] = normalizeCodes("medical_bill", [
++    { code: "PR-1", source: "PR 1" },
++    { code: "pr 2", source: "PR 2" },
++    { code: "PR3", source: "PR 3" },
++  ]);
++  assert.equal(deductible.reference?.title, "Deductible amount");
++  assert.match(
++    deductible.reference?.explanation ?? "",
++    /Patient Responsibility/,
++  );
++  assert.equal(coinsurance.reference?.title, "Coinsurance amount");
++  assert.equal(copay.reference?.title, "Co-payment amount");
++  for (const match of [deductible, coinsurance, copay]) {
++    assert.equal(
++      match.reference?.sourceUrl,
++      "https://x12.org/codes/claim-adjustment-reason-codes",
++    );
++  }
++});
++
++test("the same reason code reads differently under a different group", () => {
++  const [contractual, patient] = normalizeCodes("medical_bill", [
++    { code: "CO-45", source: "CO 45" },
++    { code: "PR-45", source: "PR 45" },
++  ]);
++  assert.match(
++    contractual.reference?.explanation ?? "",
++    /not, by itself, a denial/,
++  );
++  assert.match(
++    patient.reference?.explanation ?? "",
++    /assigned this amount to you/,
++  );
++});
++
++test("other common reason codes are explained under CO and OA groups", () => {
++  const [bundled, authorization, duplicate] = normalizeCodes("medical_bill", [
++    { code: "CO-97", source: "CO 97" },
++    { code: "CO-197", source: "CO 197" },
++    { code: "OA-18", source: "OA 18" },
++  ]);
++  assert.equal(bundled.reference?.title, "Included in another service");
++  assert.equal(authorization.reference?.title, "Prior authorization missing");
++  assert.equal(duplicate.reference?.title, "Duplicate claim or service");
++});
++
++test("unverified group codes and unknown reasons stay unmatched", () => {
++  const [correction, unknown, nonsense] = normalizeCodes("medical_bill", [
++    { code: "CR-1", source: "CR 1" },
++    { code: "CO-9999", source: "CO 9999" },
++    { code: "UNKNOWN-9", source: "code 9" },
++  ]);
++  assert.equal(correction.code, "CR-1");
++  assert.equal(correction.reference, null);
++  assert.equal(unknown.reference, null);
++  assert.equal(nonsense.code, "UNKNOWN-9");
++  assert.equal(nonsense.reference, null);
++});
++
++test("IRS notice codes match across spacing and case", () => {
++  for (const printed of ["CP2000", "CP 2000", "cp-2000"]) {
++    assert.equal(canonicalizeCode("tax_notice", printed), "CP2000", printed);
++  }
++  const [match] = normalizeCodes("tax_notice", [
++    { code: "CP 2000", source: "Notice CP 2000" },
++  ]);
++  assert.equal(match.reference?.title, "A proposed change, not a bill");
++  assert.equal(canonicalizeCode("tax_notice", "CP05"), "CP05");
++  assert.equal(canonicalizeCode("tax_notice", "CP 3219A"), "CP3219A");
++});
++
++test("medical group codes are not applied to other document types", () => {
++  const [asTax] = normalizeCodes("tax_notice", [
++    { code: "PR-1", source: "PR 1" },
++  ]);
++  assert.equal(asTax.reference, null);
++  const [asParking] = normalizeCodes("parking_ticket", [
++    { code: "PR-1", source: "PR 1" },
++  ]);
++  assert.equal(asParking.reference, null);
++});
++
++test("parking codes keep their jurisdiction", () => {
++  const [match] = normalizeCodes("parking_ticket", [
++    { code: " 21 ", source: "Violation 21" },
++  ]);
++  assert.equal(match.code, "21");
++  assert.equal(match.reference?.jurisdiction, "New York City");
++});
+diff --git a/scripts/deadlines.test.ts b/scripts/deadlines.test.ts
+new file mode 100644
+index 0000000..3f82870
+--- /dev/null
++++ b/scripts/deadlines.test.ts
+@@ -0,0 +1,88 @@
++import assert from "node:assert/strict";
++import test from "node:test";
++import { buildDeadline } from "../src/lib/postparse/deadlines";
++
++const now = new Date(Date.UTC(2026, 10, 20)); // 11/20/2026
++
++function raw(overrides: Partial<Parameters<typeof buildDeadline>[0]> = {}) {
++  return {
++    label: "Respond to the notice",
++    date: null,
++    noticeDate: null,
++    referenceDays: null,
++    source: "Respond within 30 days of the date of this notice.",
++    ...overrides,
++  };
++}
++
++test("a printed date is kept and explained as printed", () => {
++  const result = buildDeadline(raw({ date: "12/15/2026" }), now);
++  assert.equal(result.date, "12/15/2026");
++  assert.equal(result.daysLeft, 25);
++  assert.match(result.derivation ?? "", /printed on the document/);
++});
++
++test("without a printed date the notice date plus stated days is used", () => {
++  const result = buildDeadline(
++    raw({ noticeDate: "11/02/2026", referenceDays: 30 }),
++    now,
++  );
++  assert.equal(result.date, "12/02/2026");
++  assert.equal(result.daysLeft, 12);
++  assert.match(result.derivation ?? "", /Notice dated 11\/02\/2026 \+ 30 days/);
++});
++
++test("a printed date that disagrees with notice plus days is kept and flagged", () => {
++  const result = buildDeadline(
++    raw({ date: "12/01/2026", noticeDate: "11/02/2026", referenceDays: 30 }),
++    now,
++  );
++  assert.equal(result.date, "12/01/2026");
++  assert.match(result.derivation ?? "", /printed on the document/);
++  assert.match(
++    result.derivation ?? "",
++    /differs from the notice date plus 30 days \(12\/02\/2026\)/,
++  );
++});
++
++test("a date before the notice date is rejected as a likely misread", () => {
++  const result = buildDeadline(
++    raw({ date: "10/01/2026", noticeDate: "11/02/2026" }),
++    now,
++  );
++  assert.equal(result.date, null);
++  assert.equal(result.daysLeft, null);
++  assert.match(result.derivation ?? "", /earlier than the notice date/);
++  assert.match(result.derivation ?? "", /Check your original letter/);
++});
++
++test("a date years in the future is rejected", () => {
++  const result = buildDeadline(raw({ date: "03/15/2062" }), now);
++  assert.equal(result.date, null);
++  assert.match(result.derivation ?? "", /more than three years away/);
++});
++
++test("a date years in the past is rejected", () => {
++  const result = buildDeadline(raw({ date: "01/01/2020" }), now);
++  assert.equal(result.date, null);
++  assert.match(result.derivation ?? "", /more than two years in the past/);
++});
++
++test("a recently passed date is kept and shown as past", () => {
++  const result = buildDeadline(raw({ date: "11/10/2026" }), now);
++  assert.equal(result.date, "11/10/2026");
++  assert.equal(result.daysLeft, -10);
++  assert.match(result.derivation ?? "", /10 days past the date/);
++});
++
++test("no date and no notice date stays empty without inventing one", () => {
++  const result = buildDeadline(raw(), now);
++  assert.equal(result.date, null);
++  assert.equal(result.daysLeft, null);
++  assert.equal(result.derivation, null);
++});
++
++test("an invalid calendar date is treated as missing", () => {
++  const result = buildDeadline(raw({ date: "02/31/2027" }), now);
++  assert.equal(result.date, null);
++});
+diff --git a/src/app/api/account/route.ts b/src/app/api/account/route.ts
+new file mode 100644
+index 0000000..097857b
+--- /dev/null
++++ b/src/app/api/account/route.ts
+@@ -0,0 +1,122 @@
++import { z } from "zod";
++import {
++  ApiHttpError,
++  apiError,
++  apiSuccess,
++  createRequestId,
++  handleApiError,
++} from "@/lib/api";
++import { db } from "@/lib/db";
++import { enforceRateLimit } from "@/lib/rate-limit";
++import { requireUserId } from "@/lib/session";
++import { getStripe } from "@/lib/stripe";
++import {
++  StorageNotConfiguredError,
++  purgeUserFiles,
++} from "@/lib/postparse/storage";
++
++export const runtime = "nodejs";
++
++const bodySchema = z.object({ confirm: z.literal("DELETE") });
++
++const LIVE_STRIPE_STATUSES = new Set(["active", "trialing", "past_due"]);
++
++// Permanently deletes the signed-in user: any Stripe subscription, every
++// original file on disk, and all database rows. Clients should sign the user
++// out after a successful response.
++export async function DELETE(request: Request) {
++  const requestId = createRequestId();
++
++  try {
++    const userId = await requireUserId(
++      "Sign in to delete your account.",
++      request,
++    );
++    await enforceRateLimit(request, "account-delete", 5, userId);
++
++    const body = bodySchema.safeParse(await request.json().catch(() => null));
++    if (!body.success) {
++      throw new ApiHttpError(
++        "ANALYSIS_FAILED",
++        'Send {"confirm":"DELETE"} to delete your account.',
++        400,
++      );
++    }
++
++    const user = await db.user.findUnique({
++      where: { id: userId },
++      select: {
++        email: true,
++        subscription: {
++          select: {
++            status: true,
++            stripeSubscriptionId: true,
++            revenueCatActive: true,
++          },
++        },
++      },
++    });
++    if (!user) {
++      throw new ApiHttpError("UNAUTHENTICATED", "Sign in to continue.");
++    }
++
++    const subscription = user.subscription;
++    if (subscription?.revenueCatActive) {
++      throw new ApiHttpError(
++        "ANALYSIS_FAILED",
++        "Cancel your subscription in the App Store or Google Play first, then delete your account.",
++        409,
++      );
++    }
++
++    // Cancel billing before anything is deleted so an account is never removed
++    // while a card is still being charged.
++    if (
++      subscription?.stripeSubscriptionId &&
++      LIVE_STRIPE_STATUSES.has(subscription.status)
++    ) {
++      try {
++        await getStripe().subscriptions.cancel(
++          subscription.stripeSubscriptionId,
++        );
++      } catch {
++        throw new ApiHttpError(
++          "STRIPE_ERROR",
++          "We could not cancel your subscription, so your account was not deleted. Try again, or cancel from the billing portal first.",
++        );
++      }
++    }
++
++    await purgeUserFiles(userId);
++
++    // Cascading deletes remove documents, analyses, reminders, usage, and the
++    // subscription row. Sign-in tokens are keyed by email, so remove them too.
++    await db.$transaction([
++      db.mobileAuthTokens.deleteMany({
++        where: { email: { equals: user.email, mode: "insensitive" } },
++      }),
++      db.verificationToken.deleteMany({
++        where: { identifier: { equals: user.email, mode: "insensitive" } },
++      }),
++      db.user.delete({ where: { id: userId } }),
++    ]);
++
++    return apiSuccess({ deleted: true }, requestId);
++  } catch (error) {
++    if (error instanceof StorageNotConfiguredError) {
++      return apiError(
++        "ANALYSIS_FAILED",
++        "Document storage is not configured, so nothing was deleted.",
++        requestId,
++        503,
++      );
++    }
++    return handleApiError(
++      error,
++      requestId,
++      "account-delete",
++      "ANALYSIS_FAILED",
++      "We could not delete your account. Please try again.",
++    );
++  }
++}
+diff --git a/src/app/api/analyze/route.ts b/src/app/api/analyze/route.ts
+index 7b1fa49..18666ad 100644
+--- a/src/app/api/analyze/route.ts
++++ b/src/app/api/analyze/route.ts
+@@ -112,9 +112,7 @@ export async function POST(request: Request) {
+ 
+       return apiSuccess(toAnalysisDto(saved), requestId, 201);
+     } catch (error) {
+-      if (quota.plan === "free") {
+-        await refundAnalysisQuota(userId, quota.period);
+-      }
++      await refundAnalysisQuota(userId, quota.period);
+       if (documentId) {
+         await db.document.delete({ where: { id: documentId } }).catch(() => undefined);
+       }
+diff --git a/src/app/api/documents/[id]/route.ts b/src/app/api/documents/[id]/route.ts
+index 1c8780e..a3fe2f1 100644
+--- a/src/app/api/documents/[id]/route.ts
++++ b/src/app/api/documents/[id]/route.ts
+@@ -1,8 +1,14 @@
+-import { apiError, createRequestId, handleApiError } from "@/lib/api";
++import {
++  apiError,
++  apiSuccess,
++  createRequestId,
++  handleApiError,
++} from "@/lib/api";
+ import { db } from "@/lib/db";
+ import { requireUserId } from "@/lib/session";
+ import {
+   StorageNotConfiguredError,
++  purgeDocument,
+   readDocument,
+ } from "@/lib/postparse/storage";
+ 
+@@ -84,3 +90,55 @@ export async function GET(
+     );
+   }
+ }
++
++// Deletes the original file first, then the database rows (the analysis and its
++// reminders go with the document through cascading deletes).
++export async function DELETE(
++  request: Request,
++  context: { params: Promise<{ id: string }> },
++) {
++  const requestId = createRequestId();
++
++  try {
++    const userId = await requireUserId(
++      "Sign in to delete this document.",
++      request,
++    );
++
++    const { id } = await context.params;
++    const document = await db.document.findFirst({
++      where: { id, userId },
++      select: { id: true, fileUrl: true },
++    });
++
++    if (!document) {
++      return apiError(
++        "ANALYSIS_FAILED",
++        "We couldn't find that document.",
++        requestId,
++        404,
++      );
++    }
++
++    await purgeDocument(document.fileUrl);
++    await db.document.delete({ where: { id: document.id } });
++
++    return apiSuccess({ deleted: true }, requestId);
++  } catch (error) {
++    if (error instanceof StorageNotConfiguredError) {
++      return apiError(
++        "ANALYSIS_FAILED",
++        "Document storage is not configured, so nothing was deleted.",
++        requestId,
++        503,
++      );
++    }
++    return handleApiError(
++      error,
++      requestId,
++      "documents-delete",
++      "ANALYSIS_FAILED",
++      "We could not delete this document. Please try again.",
++    );
++  }
++}
+diff --git a/src/app/api/reminders/cron/route.ts b/src/app/api/reminders/cron/route.ts
+index 111e69a..f5d09bd 100644
+--- a/src/app/api/reminders/cron/route.ts
++++ b/src/app/api/reminders/cron/route.ts
+@@ -15,6 +15,7 @@ import { toAnalysisDto } from "@/lib/postparse/dto";
+ export const runtime = "nodejs";
+ 
+ const REMINDER_DAYS = new Set([7, 3, 1]);
++const PAGE_SIZE = 200;
+ 
+ function authorized(request: Request) {
+   const secret = process.env.CRON_SECRET?.trim();
+@@ -52,89 +53,98 @@ export async function POST(request: Request) {
+ 
+     const appUrl = getAppOrigin(request);
+     const cutoff = new Date(Date.now() - 200 * 86_400_000);
+-    const rows = await db.analysis.findMany({
+-      where: { createdAt: { gte: cutoff } },
+-      include: {
+-        user: { select: { email: true, name: true } },
+-        document: { select: { type: true } },
+-      },
+-      orderBy: { createdAt: "desc" },
+-      take: 500,
+-    });
+ 
++    let scanned = 0;
+     let sent = 0;
+     let failed = 0;
+     let skipped = 0;
+ 
+-    for (const row of rows) {
+-      let analysis;
+-      try {
+-        analysis = toAnalysisDto(row);
+-      } catch {
+-        skipped += 1;
+-        continue;
+-      }
+-
+-      for (const deadline of analysis.deadlines) {
+-        const parsed = parseUsDate(deadline.date);
+-        if (!parsed) continue;
+-
+-        const daysLeft = daysUntil(parsed);
+-        if (!REMINDER_DAYS.has(daysLeft) || !deadline.date) continue;
+-
+-        let reminderId: string;
++    // Walk every analysis in the window page by page. A fixed `take` here would
++    // silently stop sending reminders for older analyses once there are more
++    // recent ones than the page size.
++    let cursor: string | undefined;
++    do {
++      const rows = await db.analysis.findMany({
++        where: { createdAt: { gte: cutoff } },
++        include: {
++          user: { select: { email: true, name: true } },
++          document: { select: { type: true } },
++        },
++        orderBy: { id: "asc" },
++        take: PAGE_SIZE,
++        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
++      });
++
++      cursor = rows.length === PAGE_SIZE ? rows[rows.length - 1].id : undefined;
++      scanned += rows.length;
++
++      for (const row of rows) {
++        let analysis;
+         try {
+-          const reminder = await db.reminder.create({
+-            data: {
+-              userId: row.userId,
+-              analysisId: row.id,
+-              deadlineLabel: deadline.label,
+-              deadlineDate: deadline.date,
+-              daysBefore: daysLeft,
+-            },
+-          });
+-          reminderId = reminder.id;
+-        } catch (error) {
+-          if (isUniqueViolation(error)) {
+-            skipped += 1;
+-            continue;
+-          }
+-          throw error;
++          analysis = toAnalysisDto(row);
++        } catch {
++          skipped += 1;
++          continue;
+         }
+ 
+-        const mail = reminderEmail({
+-          name: row.user.name,
+-          title: analysis.summary.title,
+-          date: deadline.date,
+-          daysLeft,
+-          analysisId: row.id,
+-          appUrl,
+-        });
++        for (const deadline of analysis.deadlines) {
++          const parsed = parseUsDate(deadline.date);
++          if (!parsed) continue;
++
++          const daysLeft = daysUntil(parsed);
++          if (!REMINDER_DAYS.has(daysLeft) || !deadline.date) continue;
++
++          let reminderId: string;
++          try {
++            const reminder = await db.reminder.create({
++              data: {
++                userId: row.userId,
++                analysisId: row.id,
++                deadlineLabel: deadline.label,
++                deadlineDate: deadline.date,
++                daysBefore: daysLeft,
++              },
++            });
++            reminderId = reminder.id;
++          } catch (error) {
++            if (isUniqueViolation(error)) {
++              skipped += 1;
++              continue;
++            }
++            throw error;
++          }
+ 
+-        try {
+-          await sendEmail({
+-            to: row.user.email,
+-            subject: mail.subject,
+-            text: mail.text,
+-          });
+-          sent += 1;
+-        } catch (error) {
+-          failed += 1;
+-          await db.reminder
+-            .delete({ where: { id: reminderId } })
+-            .catch(() => undefined);
+-          captureServerError(error, {
+-            requestId,
+-            route: "reminders:send",
++          const mail = reminderEmail({
++            name: row.user.name,
++            title: analysis.summary.title,
++            date: deadline.date,
++            daysLeft,
++            analysisId: row.id,
++            appUrl,
+           });
++
++          try {
++            await sendEmail({
++              to: row.user.email,
++              subject: mail.subject,
++              text: mail.text,
++            });
++            sent += 1;
++          } catch (error) {
++            failed += 1;
++            await db.reminder
++              .delete({ where: { id: reminderId } })
++              .catch(() => undefined);
++            captureServerError(error, {
++              requestId,
++              route: "reminders:send",
++            });
++          }
+         }
+       }
+-    }
++    } while (cursor);
+ 
+-    return apiSuccess(
+-      { scanned: rows.length, sent, failed, skipped },
+-      requestId,
+-    );
++    return apiSuccess({ scanned, sent, failed, skipped }, requestId);
+   } catch (error) {
+     return handleApiError(
+       error,
+diff --git a/src/lib/api.ts b/src/lib/api.ts
+index 6e2bafd..35a3fe1 100644
+--- a/src/lib/api.ts
++++ b/src/lib/api.ts
+@@ -3,6 +3,7 @@ import type {
+   ApiErrorBody,
+   ApiSuccessBody,
+ } from "@/lib/postparse/contracts";
++import { clientIpFromHeaders } from "@/lib/client-ip";
+ import { captureServerError } from "@/lib/observability";
+ 
+ const STATUS: Record<ApiErrorCode, number> = {
+@@ -70,10 +71,7 @@ export function handleApiError(
+ }
+ 
+ export function getClientIp(request: Request) {
+-  const forwarded = request.headers.get("x-forwarded-for");
+-  const first = forwarded?.split(",")[0]?.trim();
+-  const real = request.headers.get("x-real-ip")?.trim();
+-  return first || real || "unknown";
++  return clientIpFromHeaders(request.headers);
+ }
+ 
+ export function getAppOrigin(request: Request) {
+diff --git a/src/lib/client-ip.ts b/src/lib/client-ip.ts
+new file mode 100644
+index 0000000..681968a
+--- /dev/null
++++ b/src/lib/client-ip.ts
+@@ -0,0 +1,19 @@
++// Returns the client IP as seen by the first trusted reverse proxy.
++//
++// Apache (ProxyAddHeaders) and nginx ($proxy_add_x_forwarded_for) both APPEND
++// the address of the peer they accepted the connection from. Anything to the
++// left of the last entry was supplied by the caller and can be forged, so the
++// last entry is the only value this server can trust. Never read the first one.
++export function clientIpFromHeaders(headers: Headers): string {
++  const forwarded = headers.get("x-forwarded-for");
++  if (forwarded) {
++    const hops = forwarded
++      .split(",")
++      .map((hop) => hop.trim())
++      .filter(Boolean);
++    const last = hops[hops.length - 1];
++    if (last) return last;
++  }
++
++  return headers.get("x-real-ip")?.trim() || "unknown";
++}
+diff --git a/src/lib/postparse/codes/canonical.ts b/src/lib/postparse/codes/canonical.ts
+new file mode 100644
+index 0000000..907177f
+--- /dev/null
++++ b/src/lib/postparse/codes/canonical.ts
+@@ -0,0 +1,25 @@
++// Documents print the same code in many shapes ("CO 45", "co-45", "CO45",
++// "CP 2000"). Table keys use one canonical shape, so a printed variant must be
++// rewritten before lookup or a valid code silently loses its explanation.
++//
++// A bare number such as "45" is never guessed into a group: the group (CO, PR,
++// OA, PI) changes who owes the amount, so it stays unmatched.
++const MEDICAL_CODE = /^(CO|PR|OA|PI|CR)\s*[-_:./]?\s*0*(\d{1,4})$/;
++const TAX_NOTICE_CODE = /^CP\s*[-_.]?\s*(\d{2,4}[A-Z]?)$/;
++
++export function canonicalizeCode(documentType: string, raw: string): string {
++  const compact = raw.trim().replace(/\s+/g, " ").toUpperCase();
++
++  if (documentType === "medical_bill") {
++    const match = MEDICAL_CODE.exec(compact);
++    return match ? `${match[1]}-${Number(match[2])}` : compact;
++  }
++
++  if (documentType === "tax_notice") {
++    // Leading zeros are part of some IRS notice names (CP05), so keep them.
++    const match = TAX_NOTICE_CODE.exec(compact);
++    return match ? `CP${match[1]}` : compact;
++  }
++
++  return compact;
++}
+diff --git a/src/lib/postparse/codes/index.ts b/src/lib/postparse/codes/index.ts
+index 797040f..3e4296c 100644
+--- a/src/lib/postparse/codes/index.ts
++++ b/src/lib/postparse/codes/index.ts
+@@ -1,14 +1,34 @@
+ import type { CodeReference, DocumentType } from "@/lib/postparse/contracts";
+-import { medicalCodes } from "./medical";
++import { canonicalizeCode } from "./canonical";
++import { claimGroupCodes, claimReasonCodes, medicalCodes } from "./medical";
+ import { parkingCodes } from "./parking";
+ import { taxCodes } from "./tax";
+ 
+ type Reference = NonNullable<CodeReference["reference"]>;
+ 
++// "PR-1", "CO-97", and similar: a group code plus a reason code. Hand-written
++// entries in medicalCodes (such as CO-45) take precedence over this lookup.
++function medicalComposite(code: string): Reference | null {
++  const match = /^(CO|PR|OA|PI)-(\d{1,4})$/.exec(code);
++  if (!match) return null;
++
++  const group = claimGroupCodes[match[1]];
++  const reason = claimReasonCodes[Number(match[2])];
++  if (!group || !reason) return null;
++
++  return {
++    title: reason.title,
++    explanation: `${group.explanation} ${reason.explanation}`,
++    sourceUrl: reason.sourceUrl,
++    verificationHint:
++      "Check your explanation of benefits and ask your insurer or provider what, if anything, you owe. A reason code and group code alone do not show your balance.",
++  };
++}
++
+ function lookup(documentType: DocumentType, code: string): Reference | null {
+   if (documentType === "medical_bill") {
+     const entry = medicalCodes[code as keyof typeof medicalCodes];
+-    if (!entry) return null;
++    if (!entry) return medicalComposite(code);
+     return {
+       title: entry.title,
+       explanation: entry.explanation,
+@@ -51,7 +71,7 @@ export function normalizeCodes(
+   const matches: CodeReference[] = [];
+ 
+   for (const raw of rawCodes) {
+-    const code = raw.code.trim().toUpperCase();
++    const code = canonicalizeCode(documentType, raw.code);
+     if (!code || seen.has(code)) continue;
+     seen.add(code);
+     matches.push({
+diff --git a/src/lib/postparse/codes/medical.ts b/src/lib/postparse/codes/medical.ts
+index bfd4f9d..9656103 100644
+--- a/src/lib/postparse/codes/medical.ts
++++ b/src/lib/postparse/codes/medical.ts
+@@ -30,6 +30,163 @@ export const medicalCodes = {
+   },
+ } as const;
+ 
++// Group codes say which party an adjustment applies to. Titles come from
++// https://x12.org/codes/claim-adjustment-group-codes (checked 12/06/2026); that
++// page lists titles only, so the explanations below stay deliberately general
++// and always send the reader back to the explanation of benefits.
++// CR is not listed on that page and is intentionally left unmatched.
++export type ClaimGroup = { title: string; explanation: string };
++
++export const claimGroupCodes: Record<string, ClaimGroup | undefined> = {
++  CO: {
++    title: "Contractual Obligation",
++    explanation:
++      "Group CO (Contractual Obligation) falls under the provider's agreement with the payer. These amounts are generally not billed to the patient.",
++  },
++  PR: {
++    title: "Patient Responsibility",
++    explanation:
++      "Group PR (Patient Responsibility) means the payer assigned this amount to you.",
++  },
++  OA: {
++    title: "Other Adjustment",
++    explanation:
++      "Group OA (Other Adjustment) is a general category. Check your explanation of benefits to see who is responsible for the amount.",
++  },
++  PI: {
++    title: "Payor Initiated Reduction",
++    explanation:
++      "Group PI (Payor Initiated Reduction) means the payer reduced the amount on its own. Check your explanation of benefits to see who is responsible for the amount.",
++  },
++};
++
++// Reason (CARC) wording below was checked against
++// https://x12.org/codes/claim-adjustment-reason-codes on 12/06/2026; `source`
++// is the code's official title or description. A group code plus one of these
++// reasons is combined at lookup time, so "PR-1" and "CO-97" both resolve.
++export type ClaimReason = {
++  title: string;
++  explanation: string;
++  source: string;
++  sourceUrl: string;
++};
++
++const CARC_URL = "https://x12.org/codes/claim-adjustment-reason-codes";
++
++export const claimReasonCodes: Record<number, ClaimReason | undefined> = {
++  1: {
++    title: "Deductible amount",
++    explanation:
++      "This amount counts toward your deductible, the amount you pay before your plan starts paying.",
++    source: "Deductible Amount",
++    sourceUrl: CARC_URL,
++  },
++  2: {
++    title: "Coinsurance amount",
++    explanation:
++      "This is your share of the cost, usually a percentage of the allowed amount.",
++    source: "Coinsurance Amount",
++    sourceUrl: CARC_URL,
++  },
++  3: {
++    title: "Co-payment amount",
++    explanation: "A fixed co-payment applies to this service.",
++    source: "Co-payment Amount",
++    sourceUrl: CARC_URL,
++  },
++  16: {
++    title: "Missing information or a billing error",
++    explanation:
++      "The claim or service lacks information or has a submission or billing error. Check the accompanying remark code for the specific issue.",
++    source:
++      "Claim/service lacks information or has submission/billing error(s).",
++    sourceUrl: CARC_URL,
++  },
++  18: {
++    title: "Duplicate claim or service",
++    explanation:
++      "The payer treated this as an exact duplicate of a claim or service it already processed. Ask your provider whether the service was billed twice.",
++    source: "Exact duplicate claim/service",
++    sourceUrl: CARC_URL,
++  },
++  22: {
++    title: "May be covered by another payer",
++    explanation:
++      "The payer says this care may be covered by another payer through coordination of benefits. Check whether you have other coverage on file.",
++    source:
++      "This care may be covered by another payer per coordination of benefits.",
++    sourceUrl: CARC_URL,
++  },
++  29: {
++    title: "Filing time limit expired",
++    explanation:
++      "The payer says the time limit for filing has expired. Ask your provider and your insurer who is responsible for the amount.",
++    source: "The time limit for filing has expired.",
++    sourceUrl: CARC_URL,
++  },
++  45: {
++    title: "A charge above the allowed amount",
++    explanation:
++      "The charge exceeds the fee schedule, maximum allowable amount, or contracted fee arrangement.",
++    source:
++      "Charge exceeds fee schedule/maximum allowable or contracted/legislated fee arrangement.",
++    sourceUrl: CARC_URL,
++  },
++  50: {
++    title: "Not deemed medically necessary",
++    explanation:
++      "The payer decided this service is not medically necessary and did not cover it. Appeal rights may apply, so check the notice.",
++    source:
++      "These are non-covered services because this is not deemed a 'medical necessity' by the payer.",
++    sourceUrl: CARC_URL,
++  },
++  96: {
++    title: "Non-covered charge",
++    explanation:
++      "The payer did not cover this charge. Check the remark code and your plan documents.",
++    source: "Non-covered charge(s).",
++    sourceUrl: CARC_URL,
++  },
++  97: {
++    title: "Included in another service",
++    explanation:
++      "The payer says this service is included in the payment for another service it already processed. Ask what it was combined with.",
++    source:
++      "The benefit for this service is included in the payment/allowance for another service/procedure that has already been adjudicated.",
++    sourceUrl: CARC_URL,
++  },
++  109: {
++    title: "Sent to the wrong payer",
++    explanation:
++      "The payer says this service is not covered by this payer or contractor and must go to the correct one. Check that your provider billed the right insurer.",
++    source: "Claim/service not covered by this payer/contractor.",
++    sourceUrl: CARC_URL,
++  },
++  119: {
++    title: "Benefit maximum reached",
++    explanation:
++      "The benefit maximum for this time period or occurrence has been reached.",
++    source:
++      "Benefit maximum for this time period or occurrence has been reached.",
++    sourceUrl: CARC_URL,
++  },
++  197: {
++    title: "Prior authorization missing",
++    explanation:
++      "The payer says precertification, authorization, notification, or pre-treatment approval was absent. Ask your provider whether it was requested.",
++    source: "Precertification/authorization/notification/pre-treatment absent.",
++    sourceUrl: CARC_URL,
++  },
++  204: {
++    title: "Not covered by your plan",
++    explanation:
++      "The service, equipment, or drug is not covered under your current benefit plan. Check your plan documents.",
++    source:
++      "This service/equipment/drug is not covered under the patient's current benefit plan",
++    sourceUrl: CARC_URL,
++  },
++};
++
+ // Source: https://www.healthcare.gov/appeal-insurance-company-decision/internal-appeals/
+ // This source uses RECEIPT, not the printed notice date. A blanket printed-date
+ // + 180 calculation would misstate this rule. Keep it reference-only; never use
+diff --git a/src/lib/postparse/deadlines.ts b/src/lib/postparse/deadlines.ts
+new file mode 100644
+index 0000000..a7f3341
+--- /dev/null
++++ b/src/lib/postparse/deadlines.ts
+@@ -0,0 +1,96 @@
++import type { AnalysisDeadline } from "@/lib/postparse/contracts";
++import {
++  daysUntil,
++  deadlineDerivation,
++  formatUsDate,
++  parseUsDate,
++} from "@/lib/postparse/dates";
++
++export type RawDeadline = {
++  label: string;
++  date: string | null;
++  noticeDate: string | null;
++  referenceDays: number | null;
++  source: string;
++};
++
++const DAY_MS = 86_400_000;
++const MAX_DAYS_IN_PAST = 730;
++const MAX_DAYS_AHEAD = 1095;
++
++// A date the model reads wrongly (a misread year, a digit swap) is worse than
++// no date: it can hide a real deadline or invent a false one. Reject dates that
++// cannot belong to a bill or notice and tell the user to check the original.
++function implausibility(
++  date: Date,
++  notice: Date | null,
++  now: Date,
++): string | null {
++  if (notice && date.getTime() < notice.getTime()) {
++    return "earlier than the notice date";
++  }
++
++  const daysLeft = daysUntil(date, now);
++  if (daysLeft < -MAX_DAYS_IN_PAST) return "more than two years in the past";
++  if (daysLeft > MAX_DAYS_AHEAD) return "more than three years away";
++  return null;
++}
++
++export function buildDeadline(raw: RawDeadline, now: Date): AnalysisDeadline {
++  const noticeParsed = parseUsDate(raw.noticeDate);
++  const noticeDate = noticeParsed ? raw.noticeDate : null;
++
++  const printed = parseUsDate(raw.date) ? raw.date : null;
++  const computed =
++    noticeParsed && raw.referenceDays
++      ? new Date(noticeParsed.getTime() + raw.referenceDays * DAY_MS)
++      : null;
++
++  // A printed date always wins. The notice date plus the stated number of days
++  // is only a fallback when the document prints no explicit due date.
++  const usedComputed = !printed && computed !== null;
++  let date = printed ?? (computed ? formatUsDate(computed) : null);
++  let parsed = parseUsDate(date);
++
++  const notes: string[] = [];
++  if (
++    printed &&
++    computed &&
++    parsed &&
++    parsed.getTime() !== computed.getTime()
++  ) {
++    notes.push(
++      `The printed date differs from the notice date plus ${raw.referenceDays} days (${formatUsDate(computed)}). Check which one your letter means.`,
++    );
++  }
++
++  const problem = parsed ? implausibility(parsed, noticeParsed, now) : null;
++  if (problem) {
++    date = null;
++    parsed = null;
++  }
++
++  const daysLeft = parsed ? daysUntil(parsed, now) : null;
++
++  let derivation = deadlineDerivation({
++    date,
++    noticeDate: usedComputed ? noticeDate : null,
++    referenceDays: usedComputed ? raw.referenceDays : null,
++    daysLeft,
++    now,
++  });
++
++  if (problem) {
++    derivation = `We could not confirm this date. The date we read is ${problem}, so it may be a misread. Check your original letter.`;
++  } else if (derivation && notes.length > 0) {
++    derivation = `${derivation} ${notes.join(" ")}`;
++  }
++
++  return {
++    label: raw.label,
++    date,
++    daysLeft,
++    source: raw.source,
++    derivation,
++  };
++}
+diff --git a/src/lib/postparse/llm.ts b/src/lib/postparse/llm.ts
+index baab09b..0334d0e 100644
+--- a/src/lib/postparse/llm.ts
++++ b/src/lib/postparse/llm.ts
+@@ -7,12 +7,7 @@ import type {
+   DocumentType,
+ } from "@/lib/postparse/contracts";
+ import { normalizeCodes } from "@/lib/postparse/codes";
+-import {
+-  daysUntil,
+-  deadlineDerivation,
+-  formatUsDate,
+-  parseUsDate,
+-} from "@/lib/postparse/dates";
++import { buildDeadline } from "@/lib/postparse/deadlines";
+ 
+ export class LlmNotConfiguredError extends Error {
+   constructor() {
+@@ -235,41 +230,6 @@ async function callProvider(
+   };
+ }
+ 
+-function buildDeadline(
+-  raw: RawAnalysis["deadlines"][number],
+-  now: Date,
+-): AnalysisDeadline {
+-  const noticeDate = parseUsDate(raw.noticeDate) ? raw.noticeDate : null;
+-  let date = parseUsDate(raw.date) ? raw.date : null;
+-
+-  if (!date && noticeDate && raw.referenceDays) {
+-    const base = parseUsDate(noticeDate);
+-    if (base) {
+-      const computed = new Date(
+-        base.getTime() + raw.referenceDays * 86_400_000,
+-      );
+-      date = formatUsDate(computed);
+-    }
+-  }
+-
+-  const parsed = parseUsDate(date);
+-  const daysLeft = parsed ? daysUntil(parsed, now) : null;
+-
+-  return {
+-    label: raw.label,
+-    date,
+-    daysLeft,
+-    source: raw.source,
+-    derivation: deadlineDerivation({
+-      date,
+-      noticeDate,
+-      referenceDays: raw.referenceDays,
+-      daysLeft,
+-      now,
+-    }),
+-  };
+-}
+-
+ export async function analyzeDocument({
+   buffer,
+   mimeType,
+diff --git a/src/lib/postparse/quota.ts b/src/lib/postparse/quota.ts
+index 4bd14d1..ff42b29 100644
+--- a/src/lib/postparse/quota.ts
++++ b/src/lib/postparse/quota.ts
+@@ -25,10 +25,19 @@ export async function getPlan(userId: string): Promise<Plan> {
+   return subscription && isProSubscription(subscription) ? "pro" : "free";
+ }
+ 
++// Optional ceiling for Pro users, set with PRO_FAIR_USE_LIMIT. Unset means no
++// cap. Pro usage is counted either way so cost per user stays visible.
++export function proFairUseLimit() {
++  const raw = process.env.PRO_FAIR_USE_LIMIT?.trim();
++  if (!raw) return null;
++  const value = Number.parseInt(raw, 10);
++  return Number.isInteger(value) && value > 0 ? value : null;
++}
++
+ export async function consumeAnalysisQuota(userId: string) {
+   const plan = await getPlan(userId);
+   const period = currentPeriod();
+-  if (plan === "pro") return { plan, period };
++  const limit = plan === "pro" ? proFairUseLimit() : FREE_MONTHLY_LIMIT;
+ 
+   await db.$transaction(async (tx) => {
+     const usage = await tx.usage.upsert({
+@@ -37,10 +46,12 @@ export async function consumeAnalysisQuota(userId: string) {
+       update: { count: { increment: 1 } },
+     });
+ 
+-    if (usage.count > FREE_MONTHLY_LIMIT) {
++    if (limit !== null && usage.count > limit) {
+       throw new ApiHttpError(
+         "QUOTA_EXCEEDED",
+-        "You have used all 3 free analyses this month. Upgrade to Pro for unlimited analyses.",
++        plan === "pro"
++          ? `You have reached this month's fair-use limit of ${limit} analyses. The count resets at the start of next month.`
++          : "You have used all 3 free analyses this month. Upgrade to Pro for unlimited analyses.",
+       );
+     }
+   });
+diff --git a/src/lib/postparse/storage.ts b/src/lib/postparse/storage.ts
+index c3274e8..b9412b4 100644
+--- a/src/lib/postparse/storage.ts
++++ b/src/lib/postparse/storage.ts
+@@ -43,6 +43,20 @@ export async function readDocument(key: string) {
+   return readFile(resolvedPath(key));
+ }
+ 
++// Unlike deleteDocument, failures propagate: a deletion the user asked for must
++// never report success while the original file is still on disk.
++export async function purgeDocument(key: string) {
++  await rm(resolvedPath(key), { force: true });
++}
++
++export async function purgeUserFiles(userId: string) {
++  if (!/^[A-Za-z0-9_-]+$/.test(userId)) throw new Error("Invalid user id.");
++  await rm(resolvedPath(`documents/${userId}`), {
++    recursive: true,
++    force: true,
++  });
++}
++
+ export async function deleteDocument(key: string) {
+   const target = resolvedPath(key);
+   try {
+diff --git a/src/lib/rate-limit.ts b/src/lib/rate-limit.ts
+index faa3dc9..ef7d5da 100644
+--- a/src/lib/rate-limit.ts
++++ b/src/lib/rate-limit.ts
+@@ -1,5 +1,6 @@
+ import { db } from "@/lib/db";
+ import { ApiHttpError } from "@/lib/api";
++import { clientIpFromHeaders } from "@/lib/client-ip";
+ 
+ export function rateLimitWindowSeconds() {
+   return 60 * 60;
+@@ -11,11 +12,7 @@ export async function enforceRateLimit(
+   limit = 10,
+   subject?: string,
+ ) {
+-  const forwarded = request.headers.get("x-forwarded-for");
+-  const first = forwarded?.split(",")[0]?.trim();
+-  const real = request.headers.get("x-real-ip")?.trim();
+-  const ip = first || real || "unknown";
+-  const identity = subject ?? ip;
++  const identity = subject ?? clientIpFromHeaders(request.headers);
+ 
+   const windowMs = rateLimitWindowSeconds() * 1000;
+   const now = Date.now();
+diff --git a/src/lib/session.ts b/src/lib/session.ts
+index 22c5d9b..c6adb48 100644
+--- a/src/lib/session.ts
++++ b/src/lib/session.ts
+@@ -30,7 +30,15 @@ export async function getRequestUser(request?: Request) {
+     });
+   }
+ 
+-  return getSessionUser();
++  // Web sessions are 30-day JWTs, so the cookie can outlive the account (for
++  // example after the user deletes it). Confirm the user still exists.
++  const sessionUser = await getSessionUser();
++  if (!sessionUser?.id) return null;
++
++  return db.user.findUnique({
++    where: { id: sessionUser.id },
++    select: { id: true, email: true, name: true },
++  });
+ }
+ 
+ export async function requireUserId(
+-- 
+2.43.0
+

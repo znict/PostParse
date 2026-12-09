@@ -11,6 +11,11 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { requireUserId } from "@/lib/session";
 import { getStripe } from "@/lib/stripe";
 import {
+  RevenueCatConfigError,
+  RevenueCatRequestError,
+  deleteRevenueCatSubscriber,
+} from "@/lib/revenuecat";
+import {
   StorageNotConfiguredError,
   purgeUserFiles,
 } from "@/lib/postparse/storage";
@@ -21,9 +26,10 @@ const bodySchema = z.object({ confirm: z.literal("DELETE") });
 
 const LIVE_STRIPE_STATUSES = new Set(["active", "trialing", "past_due"]);
 
-// Permanently deletes the signed-in user: any Stripe subscription, every
-// original file on disk, and all database rows. Clients should sign the user
-// out after a successful response.
+// Permanently deletes the signed-in user: any Stripe subscription, the
+// RevenueCat subscriber record, every original file on disk, and all database
+// rows. Store (Apple/Google) subscriptions are NOT canceled here — only the
+// store can do that — and the UI says so before confirming.
 export async function DELETE(request: Request) {
   const requestId = createRequestId();
 
@@ -51,7 +57,7 @@ export async function DELETE(request: Request) {
           select: {
             status: true,
             stripeSubscriptionId: true,
-            revenueCatActive: true,
+            revenueCatAppUserId: true,
           },
         },
       },
@@ -61,13 +67,6 @@ export async function DELETE(request: Request) {
     }
 
     const subscription = user.subscription;
-    if (subscription?.revenueCatActive) {
-      throw new ApiHttpError(
-        "ANALYSIS_FAILED",
-        "Cancel your subscription in the App Store or Google Play first, then delete your account.",
-        409,
-      );
-    }
 
     // Cancel billing before anything is deleted so an account is never removed
     // while a card is still being charged.
@@ -84,6 +83,28 @@ export async function DELETE(request: Request) {
           "STRIPE_ERROR",
           "We could not cancel your subscription, so your account was not deleted. Try again, or cancel from the billing portal first.",
         );
+      }
+    }
+
+    if (subscription?.revenueCatAppUserId) {
+      try {
+        await deleteRevenueCatSubscriber(subscription.revenueCatAppUserId);
+      } catch (error) {
+        if (error instanceof RevenueCatConfigError) {
+          throw new ApiHttpError(
+            "ANALYSIS_FAILED",
+            "We could not delete your RevenueCat record, so your account was not deleted. Try again later.",
+            503,
+          );
+        }
+        if (error instanceof RevenueCatRequestError) {
+          throw new ApiHttpError(
+            "ANALYSIS_FAILED",
+            "RevenueCat did not confirm the deletion, so your account was not deleted. Try again later.",
+            502,
+          );
+        }
+        throw error;
       }
     }
 

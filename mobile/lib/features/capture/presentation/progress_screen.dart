@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/app_stagger.dart';
 import '../../../shared/widgets/page_content.dart';
+import '../../../shared/widgets/processing_scan.dart';
 
 class ProgressScreen extends StatefulWidget {
   const ProgressScreen({super.key});
@@ -38,10 +40,11 @@ class _ProgressScreenState extends State<ProgressScreen> {
       child: PageContent(
         children: [
           const SizedBox(height: 28),
-          Icon(
-            _stage == 3 ? Icons.task_alt : Icons.document_scanner_outlined,
-            size: 64,
-            color: Theme.of(context).colorScheme.primary,
+          ProcessingScanVisual(
+            scanning: _stage < _stages.length - 1,
+            placeholderIcon: _stage == 3
+                ? Icons.task_alt
+                : Icons.document_scanner_outlined,
           ),
           const SizedBox(height: 24),
           Text(
@@ -68,22 +71,26 @@ class _ProgressScreenState extends State<ProgressScreen> {
             minHeight: 6,
           ),
           const SizedBox(height: 20),
-          for (var i = 0; i < _stages.length; i++)
-            ListTile(
-              leading: Icon(
-                i <= _stage
-                    ? Icons.check_circle_outline
-                    : Icons.circle_outlined,
-              ),
-              title: Text(_stages[i]),
-              subtitle: Text(
-                i < _stage || _stage == 3
-                    ? 'Sample step complete'
-                    : i == _stage
-                    ? 'Previewing this step'
-                    : 'Up next',
-              ),
-            ),
+          AppStagger(
+            children: [
+              for (var i = 0; i < _stages.length; i++)
+                ListTile(
+                  leading: Icon(
+                    i <= _stage
+                        ? Icons.check_circle_outline
+                        : Icons.circle_outlined,
+                  ),
+                  title: Text(_stages[i]),
+                  subtitle: Text(
+                    i < _stage || _stage == 3
+                        ? 'Sample step complete'
+                        : i == _stage
+                        ? 'Previewing this step'
+                        : 'Up next',
+                  ),
+                ),
+            ],
+          ),
           const SizedBox(height: 20),
           if (_stage == 3)
             FilledButton(

@@ -2,7 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/api/models.dart';
 import '../../../core/app_controller.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_surfaces.dart';
 import '../../../core/theme/brand_tokens.dart';
+import '../../../core/widgets/app_skeleton.dart';
+import '../../../core/widgets/app_stagger.dart';
+import '../../../core/widgets/pressable_scale.dart';
 import '../../../shared/widgets/page_content.dart';
 import '../../results/presentation/analysis_results_screen.dart';
 
@@ -57,10 +62,7 @@ class HistoryScreen extends StatelessWidget {
                       ],
                       const SizedBox(height: 20),
                       if (controller.historyLoading && items.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 40),
-                          child: Center(child: CircularProgressIndicator()),
-                        )
+                        const SkeletonList()
                       else if (items.isEmpty)
                         Card(
                           margin: EdgeInsets.zero,
@@ -106,15 +108,18 @@ class HistoryScreen extends StatelessWidget {
                           ),
                         )
                       else ...[
-                        for (final analysis in items) ...[
-                          _HistoryTile(
-                            analysis: analysis,
-                            onTap: () => Navigator.push<void>(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => AnalysisResultsScreen(
-                                  controller: controller,
-                                  analysis: analysis,
+                        for (final (index, analysis) in items.indexed) ...[
+                          AppStaggerItem(
+                            index: index,
+                            child: _HistoryTile(
+                              analysis: analysis,
+                              onTap: () => Navigator.push<void>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => AnalysisResultsScreen(
+                                    controller: controller,
+                                    analysis: analysis,
+                                  ),
                                 ),
                               ),
                             ),
@@ -149,41 +154,63 @@ class HistoryScreen extends StatelessWidget {
   }
 }
 
-class _HistoryTile extends StatelessWidget {
+class _HistoryTile extends StatefulWidget {
   const _HistoryTile({required this.analysis, required this.onTap});
 
   final Analysis analysis;
   final VoidCallback onTap;
 
   @override
+  State<_HistoryTile> createState() => _HistoryTileState();
+}
+
+class _HistoryTileState extends State<_HistoryTile> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final analysis = widget.analysis;
     final firstDeadline = analysis.deadlines.isEmpty
         ? null
         : analysis.deadlines.first;
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
 
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      color: theme.colorScheme.surface,
-      child: ListTile(
-        key: Key('history-item-${analysis.id}'),
-        contentPadding: const EdgeInsets.all(20),
-        leading: const Icon(Icons.description_outlined, color: brandTeal),
-        title: Text(analysis.summary.title),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            [
-              _documentLabel(analysis.documentType),
-              _formatDate(analysis.createdAt),
-              if (firstDeadline?.daysLeft != null)
-                _daysLeft(firstDeadline!.daysLeft!),
-            ].join(' · '),
+    return PressableScale(
+      onTap: widget.onTap,
+      onPressedChanged: (pressed) => setState(() => _pressed = pressed),
+      child: AnimatedContainer(
+        duration: reduceMotion ? Duration.zero : AppMotion.fast,
+        curve: AppMotion.standard,
+        decoration: BoxDecoration(
+          borderRadius: AppShape.cardRadius,
+          boxShadow: _pressed
+              ? AppElevation.raised(theme.brightness)
+              : AppElevation.card(theme.brightness),
+        ),
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          color: theme.colorScheme.surface,
+          child: ListTile(
+            key: Key('history-item-${analysis.id}'),
+            contentPadding: const EdgeInsets.all(20),
+            leading: const Icon(Icons.description_outlined, color: brandTeal),
+            title: Text(analysis.summary.title),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                [
+                  _documentLabel(analysis.documentType),
+                  _formatDate(analysis.createdAt),
+                  if (firstDeadline?.daysLeft != null)
+                    _daysLeft(firstDeadline!.daysLeft!),
+                ].join(' · '),
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
           ),
         ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
       ),
     );
   }

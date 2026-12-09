@@ -1,33 +1,29 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { animate, motion, useReducedMotion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
   Camera,
-  Check,
   FileText,
   Upload,
   X,
 } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { ProcessingScan } from "@/components/postparse/processing-scan";
+import {
+  MOTION_DURATION_SLOW,
+  MOTION_EASE_OUT_EXPO,
+  MOTION_SPRING,
+} from "@/components/motion/tokens";
 import {
   analyzeClient,
   ApiClientError,
   validateUpload,
   type Stage,
 } from "@/lib/postparse/analyze-client";
-
-const stages: Stage[] = ["uploading", "reading", "decoding", "done"];
-
-const STAGE_LABELS: Record<Stage, string> = {
-  uploading: "Uploading your document",
-  reading: "Reading the page",
-  decoding: "Decoding the details",
-  done: "Done",
-};
 
 export default function ScanPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -36,10 +32,21 @@ export default function ScanPage() {
   const [paywall, setPaywall] = useState(false);
   const [stage, setStage] = useState<Stage | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [receivedAt, setReceivedAt] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  const zone = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
+  const reduceMotion = useReducedMotion();
   const router = useRouter();
+
+  // Native date inputs need today's date as their max, but computing it during
+  // render would break hydration. Set it (and the default) on the DOM node.
+  const limitReceivedInput = useCallback((node: HTMLInputElement | null) => {
+    if (!node) return;
+    node.max = new Date().toISOString().slice(0, 10);
+    setReceivedAt((value) => value || node.max);
+  }, []);
 
   useEffect(
     () => () => {
@@ -83,7 +90,12 @@ export default function ScanPage() {
     setError("");
     setPaywall(false);
     try {
-      const result = await analyzeClient.analyze(file, setStage, abort.signal);
+      const result = await analyzeClient.analyze(
+        file,
+        { receivedAt: receivedAt || null },
+        setStage,
+        abort.signal,
+      );
       router.push(`/app/analysis/${result.id}`);
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -157,8 +169,9 @@ export default function ScanPage() {
             }}
           />
           {!file ? (
-            <div
-              className={`rounded-2xl border-2 border-dashed px-4 py-12 text-center ${dragging ? "border-primary bg-primary/10" : "border-border bg-muted/30"}`}
+            <motion.div
+              ref={zone}
+              className={`rounded-2xl border-2 border-dashed px-4 py-12 text-center transition-colors ${dragging ? "border-primary bg-primary/10" : "border-border bg-muted/30"}`}
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragging(true);
@@ -168,9 +181,25 @@ export default function ScanPage() {
                 event.preventDefault();
                 setDragging(false);
                 select(event.dataTransfer.files);
+                if (!reduceMotion && zone.current) {
+                  void animate(
+                    zone.current,
+                    { scale: [1, 1.02, 1] },
+                    {
+                      duration: MOTION_DURATION_SLOW,
+                      ease: MOTION_EASE_OUT_EXPO,
+                    },
+                  );
+                }
               }}
             >
-              <Upload className="mx-auto mb-5 text-primary-deep" size={34} />
+              <motion.div
+                className="mx-auto mb-5 w-fit"
+                animate={reduceMotion ? undefined : { y: dragging ? -4 : 0 }}
+                transition={MOTION_SPRING}
+              >
+                <Upload className="text-primary-deep" size={34} />
+              </motion.div>
               <h2 className="text-xl font-semibold">Drop your document here</h2>
               <p className="muted mt-2 text-sm">
                 JPG, PNG, HEIC, or PDF · Up to 10 MB
@@ -190,7 +219,7 @@ export default function ScanPage() {
                   Take a photo
                 </button>
               </div>
-            </div>
+            </motion.div>
           ) : (
             <>
               <div className="mb-5 flex items-start justify-between gap-4">
@@ -214,84 +243,92 @@ export default function ScanPage() {
                   <X size={20} />
                 </button>
               </div>
-              {preview ? (
-                <div className="relative h-72 overflow-hidden rounded-xl bg-muted">
-                  <Image
-                    src={preview}
-                    alt="Your selected document preview"
-                    fill
-                    unoptimized
-                    className="object-contain"
-                    onError={() => {
-                      setPreview(null);
-                      setError(
-                        "This image could not be previewed. Try a different photo if it looks damaged.",
-                      );
-                    }}
-                  />
-                </div>
-              ) : (
-                <div className="rounded-xl bg-muted px-5 py-12 text-center">
-                  <FileText size={42} className="mx-auto text-primary-deep" />
-                  <p className="mt-4 text-sm">
-                    {file.type === "application/pdf"
-                      ? "PDF selected. Check that every page is clear in your PDF viewer."
-                      : file.type === "image/heic" || file.type === "image/heif"
-                        ? "HEIC preview is unavailable here. You can continue or choose a JPG."
-                        : "Image preview is unavailable. Choose another file if this image is damaged."}
-                  </p>
-                </div>
-              )}
-              <p className="muted mt-4 text-sm">
-                Make sure the full page is visible and the text is easy to read.
-              </p>
               {stage ? (
-                <div className="mt-7" role="status" aria-live="polite">
-                  <p className="mb-4 text-sm font-semibold">
-                    {STAGE_LABELS[stage]}
-                  </p>
-                  <Progress
-                    value={((stages.indexOf(stage) + 1) / stages.length) * 100}
-                    aria-label={`Analysis progress: ${STAGE_LABELS[stage]}`}
-                  />
-                  <ol className="mt-4 grid grid-cols-4 gap-1 text-center text-xs capitalize">
-                    {stages.map((item, index) => (
-                      <li
-                        className={
-                          index <= stages.indexOf(stage)
-                            ? "text-primary-deep"
-                            : "text-muted-foreground"
-                        }
-                        key={item}
-                      >
-                        {index < stages.indexOf(stage) && (
-                          <Check size={12} className="mx-auto" />
-                        )}
-                        {item}
-                      </li>
-                    ))}
-                  </ol>
-                  <button
-                    className="button-secondary mt-6 w-full"
-                    onClick={cancel}
-                  >
-                    Cancel
-                  </button>
-                </div>
+                <ProcessingScan
+                  preview={preview}
+                  stage={stage}
+                  onCancel={cancel}
+                />
               ) : (
-                <button
-                  className="button-primary mt-7 w-full"
-                  onClick={() => void decode()}
-                >
-                  Decode it
-                </button>
+                <>
+                  {preview ? (
+                    <div className="relative h-72 overflow-hidden rounded-xl bg-muted">
+                      <Image
+                        src={preview}
+                        alt="Your selected document preview"
+                        fill
+                        unoptimized
+                        className="object-contain"
+                        onError={() => {
+                          setPreview(null);
+                          setError(
+                            "This image could not be previewed. Try a different photo if it looks damaged.",
+                          );
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-muted px-5 py-12 text-center">
+                      <FileText
+                        size={42}
+                        className="mx-auto text-primary-deep"
+                      />
+                      <p className="mt-4 text-sm">
+                        {file.type === "application/pdf"
+                          ? "PDF selected. Check that every page is clear in your PDF viewer."
+                          : file.type === "image/heic" ||
+                              file.type === "image/heif"
+                            ? "HEIC preview is unavailable here. You can continue or choose a JPG."
+                            : "Image preview is unavailable. Choose another file if this image is damaged."}
+                      </p>
+                    </div>
+                  )}
+                  <p className="muted mt-4 text-sm">
+                    Make sure the full page is visible and the text is easy to
+                    read.
+                  </p>
+                  <div className="mt-6 rounded-xl border bg-white p-4">
+                    <label
+                      className="block text-sm font-semibold"
+                      htmlFor="received-at"
+                    >
+                      When did you receive this?
+                    </label>
+                    <input
+                      className="mt-2 h-11 w-full rounded-lg border bg-white px-3"
+                      id="received-at"
+                      type="date"
+                      ref={limitReceivedInput}
+                      value={receivedAt}
+                      disabled={!!stage}
+                      onChange={(event) => setReceivedAt(event.target.value)}
+                    />
+                    <p className="muted mt-2 text-xs">
+                      Appeal deadlines count from this day. It is prefilled with
+                      today; change it if the letter arrived earlier. You can
+                      edit it later on the results page.
+                    </p>
+                  </div>
+                  <button
+                    className="button-primary mt-7 w-full"
+                    onClick={() => void decode()}
+                  >
+                    Decode it
+                  </button>
+                </>
               )}
             </>
           )}
           {paywall ? (
-            <div
+            <motion.div
               role="alert"
               className="mt-5 rounded-xl border border-primary/30 bg-primary/5 p-5"
+              initial={reduceMotion ? false : { opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{
+                duration: MOTION_DURATION_SLOW,
+                ease: MOTION_EASE_OUT_EXPO,
+              }}
             >
               <h2 className="text-lg font-semibold">
                 You have used all 3 free analyses this month
@@ -308,7 +345,7 @@ export default function ScanPage() {
                   Back to dashboard
                 </Link>
               </div>
-            </div>
+            </motion.div>
           ) : null}
           {error ? (
             <p

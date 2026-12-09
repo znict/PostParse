@@ -27,6 +27,8 @@ import {
   parkingHearingWindow,
 } from "@/lib/postparse/codes/parking";
 import { taxCodes } from "@/lib/postparse/codes/tax";
+import { FadeIn } from "@/components/motion/FadeIn";
+import { Stagger, StaggerItem } from "@/components/motion/Stagger";
 
 export const metadata: Metadata = {
   title: "PostParse — Make sense of your mail",
@@ -93,126 +95,160 @@ export default function Home() {
   return (
     <main>
       <section
-        className="container-page grid gap-12 py-14 sm:py-20 lg:grid-cols-[1.08fr_1fr] lg:items-start lg:gap-14 lg:py-24"
+        className="hero-wash container-page grid gap-12 py-14 sm:py-20 lg:grid-cols-[1.08fr_1fr] lg:items-start lg:gap-14 lg:py-24"
         aria-labelledby="hero-heading"
       >
-        <div className="lg:pt-9">
-          <p className="eyebrow mb-6 flex items-center gap-2">
-            <span
-              className="size-2 rounded-full bg-accent"
-              aria-hidden="true"
-            />
-            A little clarity. A lot less worry.
-          </p>
-          <h1
-            id="hero-heading"
-            className="heading-display max-w-2xl text-balance"
-          >
-            Snap any bill. Decode it in seconds.
-          </h1>
-          <p className="muted mt-6 max-w-lg text-lg leading-relaxed">
-            The mail can be complicated. Your next step shouldn’t be. Turn bills
-            and official letters into plain English you can actually use.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Link href="/signin" className="button-primary min-h-12 gap-2">
-              Scan my first bill
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
-            <a href="#how-it-works" className="button-secondary min-h-12 gap-2">
-              See how it works
-              <ArrowDown aria-hidden="true" className="size-4" />
-            </a>
-          </div>
-          <p className="muted mt-5 flex items-center gap-2 text-sm">
-            <Check
-              aria-hidden="true"
-              className="size-4 shrink-0 text-primary-deep"
-            />
-            3 free analyses per calendar month. No card needed.
-          </p>
-          <p className="muted mt-3 max-w-md text-xs leading-relaxed">
-            Your document is uploaded privately, analyzed, and kept in your
-            history.
-          </p>
-        </div>
+        <Stagger className="lg:pt-9">
+          <StaggerItem>
+            <p className="eyebrow mb-6 flex items-center gap-2">
+              <span
+                className="size-2 rounded-full bg-accent"
+                aria-hidden="true"
+              />
+              A little clarity. A lot less worry.
+            </p>
+          </StaggerItem>
+          <StaggerItem>
+            <h1
+              id="hero-heading"
+              className="heading-display max-w-2xl text-balance"
+            >
+              Snap any bill. Decode it in seconds.
+            </h1>
+          </StaggerItem>
+          <StaggerItem>
+            <p className="muted mt-6 max-w-lg text-lg leading-relaxed">
+              The mail can be complicated. Your next step shouldn’t be. Turn
+              bills and official letters into plain English you can actually
+              use.
+            </p>
+          </StaggerItem>
+          <StaggerItem>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Link href="/signin" className="button-primary min-h-12 gap-2">
+                Scan my first bill
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+              <a
+                href="#how-it-works"
+                className="button-secondary min-h-12 gap-2"
+              >
+                See how it works
+                <ArrowDown aria-hidden="true" className="size-4" />
+              </a>
+            </div>
+          </StaggerItem>
+          <StaggerItem>
+            <p className="muted mt-3 flex items-center gap-2 text-sm">
+              <Check
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary-deep"
+              />
+              3 free analyses per calendar month. No card needed.
+            </p>
+          </StaggerItem>
+          <StaggerItem>
+            <p className="muted mt-3 text-sm">
+              Not ready to sign up?{" "}
+              <Link
+                href="/try"
+                className="font-semibold text-primary-deep underline underline-offset-4"
+              >
+                Try one free scan without an account
+              </Link>
+              .
+            </p>
+          </StaggerItem>
+          <StaggerItem>
+            <p className="muted mt-3 max-w-md text-xs leading-relaxed">
+              Your document is uploaded privately, analyzed, and kept in your
+              history.
+            </p>
+          </StaggerItem>
+        </Stagger>
 
-        <figure
-          className="relative min-w-0 rounded-[2rem] border border-primary/15 bg-primary/5 p-5 sm:p-7"
-          aria-labelledby="sample-caption"
-        >
-          <figcaption
-            id="sample-caption"
-            className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs"
+        <FadeIn className="min-w-0" delay={0.12}>
+          <figure
+            className="relative min-w-0 rounded-[2rem] border border-primary/15 bg-primary/5 p-5 sm:p-7"
+            aria-labelledby="sample-caption"
           >
-            <span className="font-semibold tracking-widest text-primary-deep uppercase">
-              From formal to familiar
-            </span>
-            <span className="rounded-full bg-background px-3 py-1.5 text-muted-foreground">
-              Illustrative example
-            </span>
-          </figcaption>
-          <div className="mx-2 rounded-t-2xl border border-b-0 border-border bg-card px-5 pt-5 pb-8 sm:mx-5 sm:px-6">
-            <div className="mb-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <FileText aria-hidden="true" className="size-4" />
-              An example HOA letter
-            </div>
-            <blockquote className="font-serif text-lg leading-relaxed text-foreground/80">
-              “Please contact the association to discuss the maintenance
-              request.”
-            </blockquote>
-            <div className="mt-5 space-y-2" aria-hidden="true">
-              <div className="h-1.5 w-full rounded bg-muted" />
-              <div className="h-1.5 w-4/5 rounded bg-muted" />
-            </div>
-          </div>
-          <div className="relative -mt-3 rounded-2xl border border-primary/20 bg-card p-5 shadow-lg shadow-primary/5 sm:p-6">
-            <div className="mb-5 flex items-center gap-2.5 border-b border-border pb-4">
-              <span className="flex size-8 items-center justify-center rounded-lg bg-primary-deep text-primary-foreground">
-                <ScanLine aria-hidden="true" className="size-4" />
+            <figcaption
+              id="sample-caption"
+              className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="font-semibold tracking-widest text-primary-deep uppercase">
+                From formal to familiar
               </span>
-              <span className="font-semibold">Your letter, made clear.</span>
-            </div>
-            <p className="mb-1 text-xs font-semibold tracking-wider text-primary-deep uppercase">
-              In a nutshell
-            </p>
-            <p className="text-lg leading-snug font-medium">
-              Your HOA wants to talk about a maintenance request.
-            </p>
-            <div className="mt-5 grid gap-3">
-              <div className="flex gap-3 rounded-xl bg-accent/15 p-3.5">
-                <CalendarDays
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0"
-                />
-                <div className="text-sm">
-                  <p className="font-semibold">A deadline isn’t stated here.</p>
-                  <p className="mt-1 leading-relaxed text-foreground/75">
-                    Verify on your original letter. This excerpt doesn’t tell us
-                    when a response is due.
-                  </p>
-                </div>
+              <span className="rounded-full bg-background px-3 py-1.5 text-muted-foreground">
+                Illustrative example
+              </span>
+            </figcaption>
+            <div className="mx-2 rounded-t-2xl border border-b-0 border-border bg-card px-5 pt-5 pb-8 sm:mx-5 sm:px-6">
+              <div className="mb-4 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <FileText aria-hidden="true" className="size-4" />
+                An example HOA letter
               </div>
-              <div className="flex gap-3 px-1 py-1.5">
-                <MessageSquareText
-                  aria-hidden="true"
-                  className="mt-0.5 size-4 shrink-0 text-primary-deep"
-                />
-                <div className="text-sm">
-                  <p className="font-semibold">A reply you could start with</p>
-                  <p className="muted mt-1 leading-relaxed">
-                    “Could you clarify the maintenance request and confirm when
-                    you need my response?”
-                  </p>
-                </div>
+              <blockquote className="font-serif text-lg leading-relaxed text-foreground/80">
+                “Please contact the association to discuss the maintenance
+                request.”
+              </blockquote>
+              <div className="mt-5 space-y-2" aria-hidden="true">
+                <div className="h-1.5 w-full rounded bg-muted" />
+                <div className="h-1.5 w-4/5 rounded bg-muted" />
               </div>
             </div>
-            <p className="muted mt-4 border-t border-border pt-3 text-xs leading-relaxed">
-              Based only on the fictional excerpt above. Not an analysis of your
-              mail. PostParse is not legal, medical, or tax advice.
-            </p>
-          </div>
-        </figure>
+            <div className="relative -mt-3 rounded-2xl border border-primary/20 bg-card p-5 shadow-lg shadow-primary/5 sm:p-6">
+              <div className="mb-5 flex items-center gap-2.5 border-b border-border pb-4">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-primary-deep text-primary-foreground">
+                  <ScanLine aria-hidden="true" className="size-4" />
+                </span>
+                <span className="font-semibold">Your letter, made clear.</span>
+              </div>
+              <p className="mb-1 text-xs font-semibold tracking-wider text-primary-deep uppercase">
+                In a nutshell
+              </p>
+              <p className="text-lg leading-snug font-medium">
+                Your HOA wants to talk about a maintenance request.
+              </p>
+              <div className="mt-5 grid gap-3">
+                <div className="flex gap-3 rounded-xl bg-accent/15 p-3.5">
+                  <CalendarDays
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0"
+                  />
+                  <div className="text-sm">
+                    <p className="font-semibold">
+                      A deadline isn’t stated here.
+                    </p>
+                    <p className="mt-1 leading-relaxed text-foreground/75">
+                      Verify on your original letter. This excerpt doesn’t tell
+                      us when a response is due.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex gap-3 px-1 py-1.5">
+                  <MessageSquareText
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-primary-deep"
+                  />
+                  <div className="text-sm">
+                    <p className="font-semibold">
+                      A reply you could start with
+                    </p>
+                    <p className="muted mt-1 leading-relaxed">
+                      “Could you clarify the maintenance request and confirm
+                      when you need my response?”
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <p className="muted mt-4 border-t border-border pt-3 text-xs leading-relaxed">
+                Based only on the fictional excerpt above. Not an analysis of
+                your mail. PostParse is not legal, medical, or tax advice.
+              </p>
+            </div>
+          </figure>
+        </FadeIn>
       </section>
 
       <div className="border-y border-border bg-card/60">

@@ -44,6 +44,8 @@ dependencies:
   http_parser: 4.1.2
   # USD currency and MM/DD/YYYY date formatting.
   intl: 0.20.3
+  # The only mobile animation library (AGENTS.md §2, §11): shimmer and stacked effects.
+  flutter_animate: 4.5.2
 
 dev_dependencies:
   flutter_test:

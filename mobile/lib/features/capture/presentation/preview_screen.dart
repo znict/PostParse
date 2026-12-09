@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/app_controller.dart';
+import '../../../core/widgets/app_scale_in.dart';
 import '../../../shared/widgets/page_content.dart';
 import '../../results/domain/sample_letter.dart';
 import '../../results/presentation/results_screen.dart';
@@ -63,26 +64,28 @@ class PreviewScreen extends StatelessWidget {
                   : 'Check that all edges are visible and the words are sharp. Your photo stays on this screen until you start the analysis.',
             ),
             const SizedBox(height: 20),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: sample
-                    ? const SelectableText(SampleLetter.original)
-                    : SizedBox(
-                        height: 340,
-                        child: InteractiveViewer(
-                          child: Image.memory(
-                            photo!.bytes,
-                            fit: BoxFit.contain,
-                            semanticLabel: 'Your selected document photo',
-                            errorBuilder: (_, error, stack) => const Center(
-                              child: Text(
-                                'This photo cannot be displayed. Try a JPEG, PNG, or HEIC image.',
+            AppScaleIn(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: sample
+                      ? const SelectableText(SampleLetter.original)
+                      : SizedBox(
+                          height: 340,
+                          child: InteractiveViewer(
+                            child: Image.memory(
+                              photo!.bytes,
+                              fit: BoxFit.contain,
+                              semanticLabel: 'Your selected document photo',
+                              errorBuilder: (_, error, stack) => const Center(
+                                child: Text(
+                                  'This photo cannot be displayed. Try a JPEG, PNG, or HEIC image.',
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                ),
               ),
             ),
             const SizedBox(height: 20),

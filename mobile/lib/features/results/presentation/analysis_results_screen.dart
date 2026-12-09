@@ -4,6 +4,10 @@ import 'package:flutter/services.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/models.dart';
 import '../../../core/app_controller.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_semantic.dart';
+import '../../../core/widgets/app_stagger.dart';
+import '../../../shared/widgets/amount_count_up.dart';
 import '../../../shared/widgets/page_content.dart';
 
 class AnalysisResultsScreen extends StatefulWidget {
@@ -37,53 +41,65 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Your decode')),
       body: SafeArea(
-        child: PageContent(
-          children: [
-            Text(
-              _documentLabel(analysis.documentType).toUpperCase(),
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(analysis.summary.title, style: theme.textTheme.headlineSmall),
-            const SizedBox(height: 8),
-            Text('Decoded ${_formatDate(analysis.createdAt)}'),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => _OriginalDocumentScreen(
-                    controller: widget.controller,
-                    documentId: analysis.documentId,
+        child: RepaintBoundary(
+          child: PageContent(
+            children: [
+              AppStagger(
+                children: [
+                  Text(
+                    _documentLabel(analysis.documentType).toUpperCase(),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
-                ),
-              ),
-              icon: const Icon(Icons.description_outlined),
-              label: const Text('Read the original'),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < _sections.length; i++)
-                  ChoiceChip(
-                    label: Text(_sections[i]),
-                    selected: _section == i,
-                    onSelected: (_) => setState(() => _section = i),
+                  const SizedBox(height: 12),
+                  Text(
+                    analysis.summary.title,
+                    style: theme.textTheme.headlineSmall,
                   ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            ..._content(context),
-            const SizedBox(height: 24),
-            const Text(
-              'Check your original letter before taking action. PostParse is not legal, medical, or tax advice.',
-              textAlign: TextAlign.center,
-            ),
-          ],
+                  const SizedBox(height: 8),
+                  Text('Decoded ${_formatDate(analysis.createdAt)}'),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push<void>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => _OriginalDocumentScreen(
+                          controller: widget.controller,
+                          documentId: analysis.documentId,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.description_outlined),
+                    label: const Text('Read the original'),
+                  ),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < _sections.length; i++)
+                        ChoiceChip(
+                          label: Text(_sections[i]),
+                          selected: _section == i,
+                          onSelected: (_) => setState(() => _section = i),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              AppStagger(
+                key: ValueKey('analysis-section-$_section'),
+                children: _content(context),
+              ),
+              const SizedBox(height: 24),
+              const Text(
+                'Check your original letter before taking action. PostParse is not legal, medical, or tax advice.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -109,12 +125,7 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
     _Source(label: 'From your document', quote: summary.source),
     const SizedBox(height: 16),
     if (summary.amountCents case final cents?)
-      InfoPanel(
-        title: 'Amount stated: ${_formatCents(cents)}',
-        body:
-            'Confidence: ${summary.confidence.name}. Check the amount on your original letter before paying.',
-        icon: Icons.payments_outlined,
-      )
+      _AmountPanel(cents: cents, confidence: summary.confidence)
     else
       const InfoPanel(
         title: 'Amount not stated',
@@ -144,15 +155,7 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
     }
     return [
       for (final deadline in deadlines) ...[
-        InfoPanel(
-          title: deadline.label,
-          body: [
-            if (deadline.date != null) 'Due ${_formatDate(deadline.date!)}.',
-            if (deadline.daysLeft != null) _daysLeftLabel(deadline.daysLeft!),
-            if (deadline.derivation != null) deadline.derivation!,
-          ].join(' '),
-          icon: Icons.event_available_outlined,
-        ),
+        _DeadlinePanel(deadline: deadline),
         const SizedBox(height: 12),
         _Source(label: 'From your document', quote: deadline.source),
         const SizedBox(height: 20),
@@ -175,12 +178,7 @@ class _AnalysisResultsScreenState extends State<AnalysisResultsScreen> {
     }
     return [
       for (var i = 0; i < actions.length; i++) ...[
-        InfoPanel(
-          title: '${i + 1}. ${actions[i].step}',
-          body:
-              '${actions[i].howTo} Urgency: ${actions[i].urgency == Urgency.soon ? 'do this soon' : 'when you can'}.',
-          icon: Icons.checklist,
-        ),
+        _ActionPanel(index: i, action: actions[i]),
         const SizedBox(height: 12),
       ],
     ];
@@ -333,6 +331,224 @@ class _OriginalDocumentScreenState extends State<_OriginalDocumentScreen> {
       bytes[3] == 0x46;
 }
 
+class _AmountPanel extends StatelessWidget {
+  const _AmountPanel({required this.cents, required this.confidence});
+
+  final int cents;
+  final Confidence confidence;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.payments_outlined, color: theme.colorScheme.primary),
+            const SizedBox(height: 12),
+            Text('Amount stated', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            AmountCountUp(cents: cents),
+            const SizedBox(height: 8),
+            Text(
+              'Confidence: ${confidence.name}. Check the amount on your original letter before paying.',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DeadlinePanel extends StatefulWidget {
+  const _DeadlinePanel({required this.deadline});
+
+  final AnalysisDeadline deadline;
+
+  @override
+  State<_DeadlinePanel> createState() => _DeadlinePanelState();
+}
+
+class _DeadlinePanelState extends State<_DeadlinePanel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: AppMotion.reveal,
+  );
+  late final Animation<double> _pulseScale = TweenSequence<double>([
+    for (var i = 0; i < 2; i++) ...[
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.0,
+          end: 1.015,
+        ).chain(CurveTween(curve: AppMotion.standard)),
+        weight: 25,
+      ),
+      TweenSequenceItem(
+        tween: Tween(
+          begin: 1.015,
+          end: 1.0,
+        ).chain(CurveTween(curve: AppMotion.standard)),
+        weight: 25,
+      ),
+    ],
+  ]).animate(_pulse);
+  bool _pulseStarted = false;
+
+  bool get _overdue => (widget.deadline.daysLeft ?? 1) < 0;
+  bool get _dueSoon {
+    final daysLeft = widget.deadline.daysLeft;
+    return daysLeft != null && daysLeft >= 0 && daysLeft <= 7;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Attention runs at most twice, on entry only, and never loops (§11).
+    if (_pulseStarted) return;
+    _pulseStarted = true;
+    if (_overdue && !MediaQuery.of(context).disableAnimations) {
+      _pulse.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = theme.extension<AppSemanticTheme>()!;
+    final railColor = _overdue
+        ? semantic.danger
+        : _dueSoon
+        ? semantic.warning
+        : theme.colorScheme.outlineVariant;
+    final deadline = widget.deadline;
+
+    return AnimatedBuilder(
+      animation: _pulseScale,
+      builder: (context, child) =>
+          Transform.scale(scale: _pulseScale.value, child: child),
+      child: Stack(
+        children: [
+          InfoPanel(
+            title: deadline.label,
+            body: [
+              if (deadline.date != null) 'Due ${_formatDate(deadline.date!)}.',
+              if (deadline.daysLeft != null) _daysLeftLabel(deadline.daysLeft!),
+              if (deadline.derivation != null) deadline.derivation!,
+            ].join(' '),
+            icon: Icons.event_available_outlined,
+          ),
+          Positioned(
+            left: 0,
+            top: 18,
+            bottom: 18,
+            width: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: railColor,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActionPanel extends StatefulWidget {
+  const _ActionPanel({required this.index, required this.action});
+
+  final int index;
+  final AnalysisAction action;
+
+  @override
+  State<_ActionPanel> createState() => _ActionPanelState();
+}
+
+class _ActionPanelState extends State<_ActionPanel> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final duration = MediaQuery.of(context).disableAnimations
+        ? Duration.zero
+        : AppMotion.base;
+    final urgency = widget.action.urgency == Urgency.soon
+        ? 'do this soon'
+        : 'when you can';
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Icon(Icons.checklist, color: theme.colorScheme.primary),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${widget.index + 1}. ${widget.action.step}',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Urgency: $urgency.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedRotation(
+                    turns: _open ? 0.5 : 0,
+                    duration: duration,
+                    curve: AppMotion.standard,
+                    child: const Icon(Icons.expand_more),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            duration: duration,
+            sizeCurve: AppMotion.standard,
+            firstCurve: AppMotion.standard,
+            secondCurve: AppMotion.standard,
+            crossFadeState: _open
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Text(widget.action.howTo),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Source extends StatelessWidget {
   const _Source({required this.label, required this.quote});
 
@@ -405,12 +621,6 @@ String _formatDate(String value) {
   final month = parsed.month.toString().padLeft(2, '0');
   final day = parsed.day.toString().padLeft(2, '0');
   return '$month/$day/${parsed.year}';
-}
-
-String _formatCents(int cents) {
-  final dollars = cents ~/ 100;
-  final remainder = (cents % 100).toString().padLeft(2, '0');
-  return '\$$dollars.$remainder';
 }
 
 String _daysLeftLabel(int daysLeft) {

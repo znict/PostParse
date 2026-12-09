@@ -28,12 +28,15 @@ export type AnalysisSummary = {
   codes: CodeReference[];
 };
 
+export type DeadlineBasis = "received_date" | "notice_date" | "estimate_range";
+
 export type AnalysisDeadline = {
   label: string;
   date: string | null;
   daysLeft: number | null;
   derivation: string | null;
   source: string;
+  basis: DeadlineBasis | null;
 };
 
 export type AnalysisAction = {
@@ -51,6 +54,20 @@ export type Analysis = {
   id: string;
   documentId: string;
   documentType: DocumentType;
+  receivedAt: string | null;
+  summary: AnalysisSummary;
+  deadlines: AnalysisDeadline[];
+  actions: AnalysisAction[];
+  replies: AnalysisReply[];
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  createdAt: string;
+};
+
+export type AnonymousAnalysis = {
+  documentType: DocumentType;
+  receivedAt: string | null;
   summary: AnalysisSummary;
   deadlines: AnalysisDeadline[];
   actions: AnalysisAction[];

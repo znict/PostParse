@@ -70,7 +70,10 @@ export async function verifyMobileToken(
       payload.token_use !== MOBILE_TOKEN_USE ||
       typeof payload.sub !== "string" ||
       typeof payload.email !== "string" ||
-      (payload.name !== undefined && typeof payload.name !== "string") ||
+      // Sign-in-created users have no name, so the claim may be null.
+      (payload.name !== undefined &&
+        payload.name !== null &&
+        typeof payload.name !== "string") ||
       typeof payload.exp !== "number"
     ) {
       return null;

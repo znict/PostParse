@@ -33,6 +33,14 @@ export function SiteHeaderNav({ signedIn }: { signedIn: boolean }) {
                 Dashboard
               </Link>
               <Link href="/app/scan">Scan a bill</Link>
+              <Link
+                href="/app/settings"
+                aria-current={
+                  path === "/app/settings" ? "page" : undefined
+                }
+              >
+                Settings
+              </Link>
               <button
                 className="cursor-pointer text-muted-foreground"
                 onClick={() => void authClient.signOut()}
@@ -42,6 +50,12 @@ export function SiteHeaderNav({ signedIn }: { signedIn: boolean }) {
             </>
           ) : (
             <>
+              <Link
+                href="/try"
+                aria-current={path === "/try" ? "page" : undefined}
+              >
+                Try it free
+              </Link>
               <Link
                 href="/pricing"
                 aria-current={path === "/pricing" ? "page" : undefined}
@@ -75,6 +89,17 @@ export function SiteFooter() {
           <p className="mt-2 text-muted-foreground">
             A little clarity. A clearer next step.
           </p>
+          <nav
+            aria-label="Legal"
+            className="mt-3 flex gap-5 text-muted-foreground"
+          >
+            <Link className="underline-offset-4 hover:underline" href="/privacy">
+              Privacy Policy
+            </Link>
+            <Link className="underline-offset-4 hover:underline" href="/terms">
+              Terms of Use
+            </Link>
+          </nav>
         </div>
         <p className="max-w-sm text-muted-foreground">
           PostParse is not legal, medical, or tax advice.
