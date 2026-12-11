@@ -10,15 +10,31 @@ abstract final class AppConfig {
     defaultValue: 'https://postparse.thedominion.life',
   );
 
-  static const String googleServerClientId = String.fromEnvironment(
+  // Dart-defines come from .env values that may carry surrounding quotes or
+  // stray whitespace; a quoted client ID makes Google reject sign-in (28444)
+  // and a quoted DSN crashes Sentry init.
+  static String _clean(String value) {
+    var cleaned = value.trim();
+    if (cleaned.length >= 2 &&
+        cleaned.startsWith('"') &&
+        cleaned.endsWith('"')) {
+      cleaned = cleaned.substring(1, cleaned.length - 1).trim();
+    }
+    return cleaned;
+  }
+
+  // String.fromEnvironment only resolves dart-defines in a const context.
+  static const String _googleServerClientIdRaw = String.fromEnvironment(
     'GOOGLE_SERVER_CLIENT_ID',
   );
-
-  static const String googleIosClientId = String.fromEnvironment(
+  static const String _googleIosClientIdRaw = String.fromEnvironment(
     'GOOGLE_IOS_CLIENT_ID',
   );
+  static const String _sentryDsnRaw = String.fromEnvironment('SENTRY_DSN');
 
-  static const String sentryDsn = String.fromEnvironment('SENTRY_DSN');
+  static String get googleServerClientId => _clean(_googleServerClientIdRaw);
+  static String get googleIosClientId => _clean(_googleIosClientIdRaw);
+  static String get sentryDsn => _clean(_sentryDsnRaw);
 
   static const String revenueCatAndroidKey = String.fromEnvironment(
     'REVENUECAT_ANDROID_API_KEY',

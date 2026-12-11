@@ -80,7 +80,10 @@ GoRouter _buildRouter(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  var started = false;
   Future<void> start() async {
+    if (started) return;
+    started = true;
     final controller = AppController.create();
     runApp(PostParseApp(controller: controller));
   }
@@ -90,13 +93,18 @@ Future<void> main() async {
     return;
   }
 
-  await SentryFlutter.init((options) {
-    options.dsn = AppConfig.sentryDsn;
-    options.sendDefaultPii = false;
-    options.maxBreadcrumbs = 30;
-    options.beforeSend = scrubSentryEvent;
-    options.beforeBreadcrumb = scrubSentryBreadcrumb;
-  }, appRunner: start);
+  try {
+    await SentryFlutter.init((options) {
+      options.dsn = AppConfig.sentryDsn;
+      options.sendDefaultPii = false;
+      options.maxBreadcrumbs = 30;
+      options.beforeSend = scrubSentryEvent;
+      options.beforeBreadcrumb = scrubSentryBreadcrumb;
+    }, appRunner: start);
+  } catch (_) {
+    // A malformed DSN must never keep the app from launching.
+    await start();
+  }
 }
 
 class PostParseApp extends StatefulWidget {

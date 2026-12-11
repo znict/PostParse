@@ -22,13 +22,16 @@ export function googleAudiences() {
   const android = process.env.GOOGLE_ANDROID_CLIENT_ID?.trim();
   const ios = process.env.GOOGLE_IOS_CLIENT_ID?.trim();
 
-  if (!web || !android || !ios) {
+  // Android Credential Manager issues tokens with the web client as `aud`;
+  // the native Android/iOS clients are only needed once native flows exist,
+  // so they are accepted when configured but not required.
+  if (!web) {
     throw new MobileAuthConfigError(
-      "Mobile sign-in needs the web, Android, and iOS Google client IDs.",
+      "Mobile sign-in needs the web Google client ID.",
     );
   }
 
-  return [web, android, ios];
+  return [web, android, ios].filter((id): id is string => Boolean(id));
 }
 
 export async function verifyGoogleIdToken(idToken: string) {

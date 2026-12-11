@@ -96,6 +96,9 @@ class SessionController extends ChangeNotifier {
       _applySession(session);
       return true;
     } on GoogleSignInException catch (error) {
+      // Play services reports an unregistered package/signing key as a plain
+      // "canceled", so keep this log line for diagnosing setup failures.
+      debugPrint('GoogleSignInException ${error.code}: ${error.description}');
       if (error.code != GoogleSignInExceptionCode.canceled &&
           error.code != GoogleSignInExceptionCode.interrupted &&
           error.code != GoogleSignInExceptionCode.uiUnavailable) {
@@ -103,6 +106,7 @@ class SessionController extends ChangeNotifier {
       }
       return false;
     } on GoogleSignInUnavailable catch (error) {
+      debugPrint('GoogleSignInUnavailable: ${error.message}');
       _notice = error.message;
       return false;
     } on ApiFailure catch (error) {

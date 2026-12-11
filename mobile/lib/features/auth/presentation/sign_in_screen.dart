@@ -252,7 +252,12 @@ class _SignInScreenState extends State<SignInScreen> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.login),
+                : Image.asset(
+                    'assets/images/google_g.png',
+                    width: 18,
+                    height: 18,
+                    excludeFromSemantics: true,
+                  ),
             label: Text(_busy ? 'Signing in…' : 'Continue with Google'),
           ),
         ),
