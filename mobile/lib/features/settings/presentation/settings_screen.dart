@@ -11,13 +11,11 @@ class SettingsScreen extends StatelessWidget {
     required this.controller,
     required this.themeMode,
     required this.onThemeChanged,
-    required this.onViewPlans,
   });
 
   final AppController controller;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeChanged;
-  final VoidCallback onViewPlans;
 
   Future<void> _confirmSignOut(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -140,13 +138,6 @@ class SettingsScreen extends StatelessWidget {
                       ? 'You are on PostParse Pro.'
                       : 'You are on the free plan.',
                 ),
-                if (usage?.plan != SubscriptionPlan.pro) ...[
-                  const SizedBox(height: 16),
-                  OutlinedButton(
-                    onPressed: onViewPlans,
-                    child: const Text('View plans'),
-                  ),
-                ],
               ],
             ),
           ),
@@ -163,7 +154,7 @@ class SettingsScreen extends StatelessWidget {
             title: 'Privacy',
             icon: Icons.privacy_tip_outlined,
             child: Text(
-              'Photos and PDFs are sent to the PostParse API for analysis and stored in private storage. Originals open only through your signed-in account. PostParse does not store payment card details; mobile purchases are handled by the app store.',
+              'Photos and PDFs are sent to the PostParse API for analysis and stored in private storage. Originals open only through your signed-in account.',
             ),
           ),
           const SizedBox(height: 16),

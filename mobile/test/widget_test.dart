@@ -150,7 +150,7 @@ void main() {
             MaterialApp(
               theme: theme,
               home: Scaffold(
-                body: CaptureScreen(controller: controller, onViewPlans: () {}),
+                body: CaptureScreen(controller: controller),
               ),
             ),
           );
@@ -229,7 +229,6 @@ void main() {
         home: Scaffold(
           body: CaptureScreen(
             controller: controller,
-            onViewPlans: () {},
             pickImage: (_) async => null,
           ),
         ),
@@ -250,7 +249,6 @@ void main() {
         home: Scaffold(
           body: CaptureScreen(
             controller: controller,
-            onViewPlans: () {},
             pickImage: (_) async =>
                 throw PlatformException(code: 'camera_access_denied'),
           ),
@@ -276,7 +274,6 @@ void main() {
             body: CaptureScreen(
               key: ValueKey(entry.$1),
               controller: controller,
-              onViewPlans: () {},
               pickImage: (_) async => XFile.fromData(
                 Uint8List(entry.$1),
                 name: 'sample.png',

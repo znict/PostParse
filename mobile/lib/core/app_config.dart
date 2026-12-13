@@ -11,8 +11,7 @@ abstract final class AppConfig {
   );
 
   // Dart-defines come from .env values that may carry surrounding quotes or
-  // stray whitespace; a quoted client ID makes Google reject sign-in (28444)
-  // and a quoted DSN crashes Sentry init.
+  // stray whitespace; a padded client ID makes Google reject sign-in (28444).
   static String _clean(String value) {
     var cleaned = value.trim();
     if (cleaned.length >= 2 &&
@@ -30,34 +29,9 @@ abstract final class AppConfig {
   static const String _googleIosClientIdRaw = String.fromEnvironment(
     'GOOGLE_IOS_CLIENT_ID',
   );
-  static const String _sentryDsnRaw = String.fromEnvironment('SENTRY_DSN');
 
   static String get googleServerClientId => _clean(_googleServerClientIdRaw);
   static String get googleIosClientId => _clean(_googleIosClientIdRaw);
-  static String get sentryDsn => _clean(_sentryDsnRaw);
-
-  static const String revenueCatAndroidKey = String.fromEnvironment(
-    'REVENUECAT_ANDROID_API_KEY',
-  );
-
-  static const String revenueCatIosKey = String.fromEnvironment(
-    'REVENUECAT_IOS_API_KEY',
-  );
-
-  static const String revenueCatEntitlementId = String.fromEnvironment(
-    'REVENUECAT_ENTITLEMENT_ID',
-    defaultValue: 'pro',
-  );
-
-  static String get revenueCatKey {
-    if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return revenueCatIosKey;
-    }
-    if (defaultTargetPlatform == TargetPlatform.android) {
-      return revenueCatAndroidKey;
-    }
-    return '';
-  }
 
   static Uri get apiBaseUri {
     final uri = Uri.parse(apiBaseUrl);

@@ -39,8 +39,6 @@ export async function GET(request: Request) {
             plan: true,
             status: true,
             currentPeriodEnd: true,
-            revenueCatActive: true,
-            revenueCatPeriodEnd: true,
           },
         },
         usage: { select: { period: true, count: true } },
@@ -86,9 +84,6 @@ export async function GET(request: Request) {
             status: user.subscription.status,
             currentPeriodEnd:
               user.subscription.currentPeriodEnd?.toISOString() ?? null,
-            revenueCatActive: user.subscription.revenueCatActive,
-            revenueCatPeriodEnd:
-              user.subscription.revenueCatPeriodEnd?.toISOString() ?? null,
           }
         : null,
       usage: user.usage,

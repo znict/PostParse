@@ -8,23 +8,19 @@ import 'app_config.dart';
 import 'auth/google_auth_service.dart';
 import 'auth/session_controller.dart';
 import 'storage/local_store.dart';
-import '../features/paywall/data/purchase_service.dart';
 
 class AppController extends ChangeNotifier {
   AppController({
     required this.api,
     required this.session,
     required this.store,
-    required this.purchases,
   }) {
     session.addListener(_onSessionChanged);
-    purchases.addListener(_onPurchasesChanged);
   }
 
   static AppController create({
     GoogleAuthGateway? google,
     LocalStore? store,
-    PurchaseService? purchases,
   }) {
     final localStore = store ?? SecureLocalStore();
     late final SessionController session;
@@ -33,18 +29,12 @@ class AppController extends ChangeNotifier {
       onUnauthorized: () => session.attemptSilentReauth(),
     );
     session = SessionController(api, google ?? GoogleAuthService(), localStore);
-    return AppController(
-      api: api,
-      session: session,
-      store: localStore,
-      purchases: purchases ?? PurchaseService(),
-    );
+    return AppController(api: api, session: session, store: localStore);
   }
 
   final ApiClient api;
   final SessionController session;
   final LocalStore store;
-  final PurchaseService purchases;
 
   UsageSummary? usage;
   List<Analysis> history = const [];
@@ -54,7 +44,6 @@ class AppController extends ChangeNotifier {
   String? dashboardError;
   int historyPage = 1;
   int historyTotal = 0;
-  bool _wasProEntitled = false;
 
   bool get hasMoreHistory => history.length < historyTotal;
 
@@ -62,8 +51,6 @@ class AppController extends ChangeNotifier {
     await session.restore();
     if (session.signedIn) {
       await _afterSignIn();
-    } else {
-      await purchases.initialize();
     }
   }
 
@@ -84,17 +71,13 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    await purchases.signOut();
     await session.signOut();
     _clearDashboard();
     notifyListeners();
   }
 
   Future<void> _afterSignIn() async {
-    final userId = session.user?.id;
-    if (userId == null) return;
-    await purchases.initialize();
-    unawaited(purchases.identify(userId));
+    if (session.user?.id == null) return;
     await refreshDashboard();
   }
 
@@ -199,36 +182,12 @@ class AppController extends ChangeNotifier {
     return result;
   }
 
-  Future<UsageSummary?> refreshUsageAfterPurchase() async {
-    for (var attempt = 0; attempt < 6; attempt += 1) {
-      try {
-        usage = await api.fetchUsage();
-        notifyListeners();
-        if (usage?.plan == SubscriptionPlan.pro) return usage;
-      } on ApiFailure {
-        // RevenueCat's webhook and the API may briefly disagree.
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-    }
-    return usage;
-  }
-
   void _onSessionChanged() {
     if (!session.signedIn) _clearDashboard();
     notifyListeners();
   }
 
-  void _onPurchasesChanged() {
-    final entitled = purchases.proActive;
-    if (entitled && !_wasProEntitled) {
-      unawaited(refreshUsageAfterPurchase());
-    }
-    _wasProEntitled = entitled;
-    notifyListeners();
-  }
-
   void _clearDashboard() {
-    _wasProEntitled = false;
     usage = null;
     history = const [];
     historyLoading = false;
@@ -242,7 +201,6 @@ class AppController extends ChangeNotifier {
   @override
   void dispose() {
     session.removeListener(_onSessionChanged);
-    purchases.removeListener(_onPurchasesChanged);
     super.dispose();
   }
 }

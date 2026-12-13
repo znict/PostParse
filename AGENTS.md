@@ -15,7 +15,7 @@
 | One-liner | "Snap any bill. Decode it in seconds." |
 | What it does | US consumers photograph a bill or letter — medical bill, parking ticket, IRS/tax notice, HOA letter — and get a plain-English decode: summary, deadlines, required actions, suggested replies. |
 | Positioning | **"Not a contract scanner."** PostParse is purpose-built for US consumer bills and government letters, with payer/agency code tables a generic document scanner does not have. |
-| Business model | Freemium: **3 free analyses per calendar month**, **Pro at $4.99/month**. |
+| Business model | Freemium: **3 free analyses per calendar month** for everyone; **Pro at $4.99/month is WEB-ONLY** (Stripe). The mobile app is free-only in v1 — no purchases (owner decision; RevenueCat removed, §7). |
 | Platforms | Responsive web PWA + Flutter mobile app (Android & iOS). One API, one brand, one domain-logic source of truth. |
 
 ## 2. Locked Tech Stack
@@ -29,9 +29,9 @@ Do not swap, add, or replace any item below without explicit owner approval.
 - **PWA:** web manifest + service worker (cache name `postparse-v1`) + install prompt
 - **Database:** PostgreSQL on **Neon** via **Prisma** — it is plain Postgres over TCP and works unchanged from the VPS; never move Postgres onto the VPS
 - **Auth:** Auth.js (NextAuth v5) — email magic links via Resend + Google OAuth (no extra vendor)
-- **Payments:** **Stripe** Checkout + Customer Portal + webhooks (Checkout only — no card data ever touches our servers)
+- **Payments (WEB ONLY):** **Stripe** Checkout + Customer Portal + webhooks (Checkout only — no card data ever touches our servers). Mobile has no purchases in v1 (§7).
 - **Email:** **Resend** (receipts, deadline reminders)
-- **Analytics / monitoring:** **PostHog** + **Sentry** (both on free tiers)
+- **Analytics:** **PostHog** (free tier). No external error-tracking service — errors surface in server logs (journald) and in-app error states (Sentry removed by owner decision).
 - **File storage:** local private directory on the VPS (`UPLOAD_DIR`, outside the web root); originals are served ONLY via the owner-authenticated streaming route `GET /api/documents/[id]` — no signed URLs, no static serving
 - **Hosting:** Cloudflare (DNS + proxy) in front of a Namecheap VPS (Ubuntu) running the Node standalone build behind Apache, managed by systemd (see `deploy/`). Real client IPs are restored by Apache mod_remoteip — see §9. TLS via Let's Encrypt with the Certbot Apache plugin (auto-renew) and HTTP→HTTPS redirect. HTTPS is mandatory: the PWA service worker and camera capture require a secure context.
 
@@ -73,7 +73,7 @@ Next.js app lives at the repo root; the Flutter app is added under `mobile/` in 
 │   │       ├── analysis/[id]/route.ts
 │   │       ├── analysis/[id]/calendar.ics/route.ts ← deadline export: all-day events + 7 d/1 d alarms + caveat
 │   │       ├── documents/[id]/route.ts    ← GET streams the original from UPLOAD_DIR (owner-only); DELETE removes file + derived rows
-│   │       ├── account/route.ts           ← DELETE: full account deletion (RevenueCat cleanup; does NOT cancel store subscriptions)
+│   │       ├── account/route.ts           ← DELETE: full account deletion (web subscribers cancel via Stripe Portal first)
 │   │       ├── account/export/route.ts    ← GET: JSON data export (backs the privacy-policy promise)
 │   │       ├── usage/route.ts
 │   │       ├── reminders/cron/route.ts
@@ -101,7 +101,7 @@ Next.js app lives at the repo root; the Flutter app is added under `mobile/` in 
         ├── main.dart
         ├── core/              ← config, theme (brand tokens), app_motion.dart (§11), api client, storage
         │   └── widgets/       ← shared motion primitives: AppFadeIn, AppStagger, AppSkeleton, PressableScale (§11)
-        ├── features/          ← capture / results / history / paywall / settings
+        ├── features/          ← capture / results / history / usage-limit / settings
         │   └── <feature>/{data,domain,presentation}/
         └── shared/            ← shared widgets
 ```
@@ -144,7 +144,7 @@ Implement exactly this shape (adjust field types as needed, keep the entities):
 - **User** — `id`, unique `email`, optional `name`, `createdAt`
 - **Document** — `id`, `userId`, `type` (`medical_bill | parking_ticket | tax_notice | hoa_letter | unknown`), `fileUrl`, `mimeType`, `sizeBytes`, `receivedAt` (DateTime, nullable — when the user received the notice; set at upload, editable later; powers §5 rule 4), `createdAt` — `fileUrl` stores the server-side path inside `UPLOAD_DIR`, never a public URL
 - **Analysis** — `id`, `documentId`, `userId`, `summary` (Json), `deadlines` (Json: `[{ label, date, source, daysLeft, basis }]` — `basis` ∈ `received_date | notice_date | estimate_range`), `actions` (Json: `[{ step, howTo, urgency }]`), `replies` (Json: `[{ scenario, draftText }]`), `model`, `inputTokens`, `outputTokens`, `createdAt`
-- **Subscription** — `id`, unique `userId`, unique `stripeCustomerId`, unique `stripeSubscriptionId`, `status` (`active | trialing | past_due | canceled | none`), `plan` (`free | pro`), `currentPeriodEnd`
+- **Subscription** — `id`, unique `userId`, unique `stripeCustomerId`, unique `stripeSubscriptionId`, `status` (`active | trialing | past_due | canceled | none`), `plan` (`free | pro`), `currentPeriodEnd` — web-only (Stripe); the mobile app has no purchases in v1 (§7)
 - **Usage** — `id`, `userId`, `period` (month bucket `"YYYY-MM"`), `count`, with a unique constraint on `(userId, period)` — this powers the 3-free-analyses-per-month limit
 - **MobileAuthTokens** — `id`, `email`, `tokenHash` (SHA-256 of the one-time token — the raw token is NEVER stored), `expiresAt`, `usedAt`, `createdAt` — single-use email magic-link tokens for mobile sign-in/sign-up
 - **AnonymousUsage** — `id`, `ipHash` (SHA-256 of the REAL client IP — never the raw IP), `period` (day bucket `"YYYY-MM-DD"`), `count`, unique on `(ipHash, period)` — enforces the 1-per-day anonymous analysis limit (§9); survives restarts, unlike the in-memory limiter
@@ -170,7 +170,7 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 | POST | `/api/auth/mobile/verify` | Exchange a single-use email token (10-minute TTL, SHA-256-hashed in `MobileAuthTokens`) for the same JWT. Creates the User on first sign-in. |
 | POST | `/api/analyze/anonymous` | Free anonymous first analysis. Not auth-gated but limited to 1 per real client IP per day via `AnonymousUsage` + Cloudflare Turnstile; same file limits; nothing persisted beyond 24 h; full result shown, save/export/second document gated behind sign-up. |
 | DELETE | `/api/documents/[id]` | Owner-only. Removes the stored file, the Document, and derived Analyses; KEEPS the Usage ledger row (no quota refund — upload/delete loops must not become an unlimited free tier). |
-| DELETE | `/api/account` | Full account deletion: purges documents (files included), analyses, usage, and subscription rows; calls RevenueCat subscriber deletion. UI copy states this does NOT cancel an App Store / Play subscription. |
+| DELETE | `/api/account` | Full account deletion: purges documents (files included), analyses, usage, and subscription rows. If the user has an active web subscription, the UI directs them to the Stripe Customer Portal to cancel — deletion itself does not auto-cancel Stripe billing. |
 | GET | `/api/account/export` | JSON export of the user's data (document metadata + analyses) — backs the privacy-policy promise. |
 | GET | `/api/analysis/[id]/calendar.ics` | ICS export of the analysis's deadlines: all-day events, alarms at 7 days and 1 day, description carries the "computed estimate — confirm with the issuer" caveat. |
 | POST | `/api/reminders/cron` | Scan upcoming deadlines, send Resend reminder emails. Must reject requests without `Authorization: Bearer CRON_SECRET`; triggered by the system crontab (see `deploy/`). |
@@ -183,7 +183,7 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 - Mobile auth: route protection accepts EITHER the Auth.js web session cookie OR the mobile bearer JWT. Web cookie behavior must never change when mobile auth evolves. Google and email flows produce the identical JWT.
 - Deletion: per-document DELETE keeps the Usage ledger (no quota refund); account DELETE is irreversible, runs within the §9 window, and the UI must say store subscriptions are cancelled in the store, not here. Data export ships with it.
 - Calendar: the results UI offers the .ics download AND Google Calendar / Outlook deep links; both carry the computed-estimate caveat.
-- Mobile note: iOS/Android sales of the digital subscription must use platform IAP (or RevenueCat). Linking the mobile app to Stripe Checkout alone violates App Store / Play policy. Flag this decision to the owner before Phase 7.
+- Mobile monetization: the mobile app ships FREE-ONLY in v1 — no purchase code, no paywall purchase flow, no external purchase links (owner decision; RevenueCat removed). `QUOTA_EXCEEDED` opens an informational "monthly limit reached" screen (usage + reset date). Linking mobile to Stripe Checkout violates App Store / Play policy anyway; a mobile paid tier requires a fresh owner decision plus a platform-IAP design.
 
 ## 8. AI Analysis Pipeline Rules
 
@@ -195,7 +195,7 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 - Missing data → `null` + `confidence: "low"`. Never guess.
 - Normalize detected codes against the tables in `src/lib/postparse/codes/` (uppercase match).
 - Compute `daysLeft` server-side from `Document.receivedAt` when present; when it is missing, follow §5 rule 4 (labeled range, never a single confident date). Anonymous analyses may use a cheaper vision model via `LLM_MODEL_ANON` (config only, falls back to `LLM_MODEL`).
-- Never include document contents or user PII in PostHog events or Sentry logs.
+- Never include document contents or user PII in PostHog events, server logs, or URLs.
 
 ## 9. Security, Privacy & Compliance
 
@@ -205,9 +205,9 @@ All routes under `src/app/api/*`, Node runtime. Auth-gated unless explicitly pub
 - Account deletion (`DELETE /api/account`) purges documents, analyses, and stored files within 30 days; per-document deletion via `DELETE /api/documents/[id]`; users can export their data via `GET /api/account/export`.
 - Rate limits: `/api/analyze` at 10/hour per IP on top of the monthly quota.
 - **Cloudflare (real IPs):** with Cloudflare proxying the site, Apache loads `mod_remoteip` with `RemoteIPHeader CF-Connecting-IP` and `RemoteIPTrustedProxy` set ONLY to Cloudflare's published ranges; ufw restricts port 443 to those ranges so a direct origin hit cannot spoof headers. Set a cache-bypass rule for `/api/*` in the Cloudflare dashboard (a cached authenticated API response is a data leak) and exclude `/api/health` from rate limits so uptime checks never trip them.
-- **Anonymous analysis:** max 1 per real client IP per day (`AnonymousUsage`), Cloudflare Turnstile on the form, same 10 MB/mime limits, result rows purged after 24 hours by a scheduled job, nothing beyond aggregate counters in PostHog/Sentry. The privacy policy must disclose anonymous processing.
+- **Anonymous analysis:** max 1 per real client IP per day (`AnonymousUsage`), Cloudflare Turnstile on the form, same 10 MB/mime limits, result rows purged after 24 hours by a scheduled job, nothing beyond aggregate counters in PostHog. The privacy policy must disclose anonymous processing.
 - **Mobile magic-link tokens:** single-use, 10-minute TTL, stored only as SHA-256 hashes; the email-link endpoint is rate-limited per email and per IP and always returns a generic response (no account enumeration); handoff to the app uses the `postparse://auth?token=…` custom scheme now, upgrading to Android App Links / iOS Universal Links once release fingerprints and the Apple Team ID exist.
-- Sentry `beforeSend` scrubbing enabled; no PHI/PII in logs, analytics, or URLs.
+- No PHI/PII in logs or analytics: never log document contents, user emails, or full request URLs with identifiers.
 - Secrets only in environment variables; `.env*` is git-ignored; keep `.env.example` current. If a secret leaks, report to the owner immediately.
 - Stripe Checkout only — the server never touches raw card data (keeps us in PCI SAQ-A).
 - **VPS hardening:** ufw allows only 22/80/443; SSH key-only auth (password login disabled); unattended-upgrades enabled; the app runs as a non-root user via systemd.
@@ -223,11 +223,11 @@ Complete one phase fully (including its acceptance criteria) before starting the
 
 **Phase 2 — Web frontend, UI & UX.** Production landing (hero verbatim, "Not a contract scanner." differentiator cards, pricing), auth flow, dashboard, upload (camera + file), results page (Summary / Deadlines / Actions / Suggested replies), usage meter, PWA manifest + service worker `postparse-v1` + install prompt. Brand tokens per §4. Accept: responsive at 375 / 768 / 1280 px, PWA installs, no hydration errors, no new console errors.
 
-**Phase 3 — Web backend & API.** All routes per §7 with auth, zod-validated LLM pipeline (§8), atomic quota enforcement, Stripe checkout/portal/webhook, Resend emails (receipt + deadline reminder cron), PostHog + Sentry wired. Accept: 4th free analysis in a month returns `QUOTA_EXCEEDED`; webhook flips subscription status end-to-end in Stripe test mode; every route returns the typed error envelope.
+**Phase 3 — Web backend & API.** All routes per §7 with auth, zod-validated LLM pipeline (§8), atomic quota enforcement, Stripe checkout/portal/webhook, Resend emails (receipt + deadline reminder cron), PostHog wired. Accept: 4th free analysis in a month returns `QUOTA_EXCEEDED`; webhook flips subscription status end-to-end in Stripe test mode; every route returns the typed error envelope.
 
 **Phase 3c — VPS production deploy.** Create `deploy/` per §3; provision the Ubuntu VPS (ufw, SSH keys, non-root user, Node LTS, Apache2 with mod_proxy, Certbot with the Apache plugin); point the domain A record at the VPS IP; install the systemd service; set up the nightly backup job and the crontab entry that POSTs `/api/reminders/cron` with `Authorization: Bearer CRON_SECRET` (2 AM America/New_York); deploy using `prisma migrate deploy` (never `migrate dev`). If the VPS has only 2 GB RAM, build on a dev machine and rsync the standalone output (or add a 2 GB swap file). Accept: site serves over HTTPS; survives reboot; one restore-from-backup rehearsed; the cron reminder email fires; the Stripe dashboard webhook destination exists for `https://<domain>/api/stripe/webhook` and `STRIPE_WEBHOOK_SECRET` is swapped to the dashboard `whsec_` value.
 
-**Phase 3d — Trust, compliance & correctness (pre-launch blockers — complete before ANY store submission; may run in parallel with Phase 7).** Create `/privacy` and `/terms` per §3 (disclose every processor: Google sign-in, Resend, RevenueCat, and the LLM provider that receives document text; no HIPAA claims; effective date); add the "what we collect" disclosure to the sign-in screen; implement the §7 deletion + export endpoints with UI (confirmation dialog + "cancel in the store" copy); add `Document.receivedAt` capture at upload + §5 rule 4 range display (migration required); apply the §9 Cloudflare real-IP setup (mod_remoteip, ufw 443 restriction, /api/* cache-bypass) and verify access logs show visitor IPs; add the calendar .ics route + deep links. Accept: both legal pages live; delete and export verified end-to-end including the RevenueCat call; a notice dated >180 days ago with receivedAt = today shows a LIVE deadline instead of "deadline passed"; the access log shows a visitor IP, not a Cloudflare IP; the .ics opens in Google Calendar with both alarms.
+**Phase 3d — Trust, compliance & correctness (pre-launch blockers — complete before ANY store submission; may run in parallel with Phase 7).** Create `/privacy` and `/terms` per §3 (disclose every processor: Google sign-in, Resend, Stripe (web payments), and the LLM provider that receives document text; no HIPAA claims; effective date); add the "what we collect" disclosure to the sign-in screen; implement the §7 deletion + export endpoints with UI (confirmation dialog + "cancel in the store" copy); add `Document.receivedAt` capture at upload + §5 rule 4 range display (migration required); apply the §9 Cloudflare real-IP setup (mod_remoteip, ufw 443 restriction, /api/* cache-bypass) and verify access logs show visitor IPs; add the calendar .ics route + deep links. Accept: both legal pages live; delete and export verified end-to-end; a notice dated >180 days ago with receivedAt = today shows a LIVE deadline instead of "deadline passed"; the access log shows a visitor IP, not a Cloudflare IP; the .ics opens in Google Calendar with both alarms.
 
 **Phase 3e — Anonymous first analysis (after 3d's Cloudflare work).** `POST /api/analyze/anonymous` per §7/§9 (Turnstile, 1/day/IP, 24 h purge job), read-only results screen, sign-up CTA gating save/export/second document; `/privacy` updated for anonymous processing. Accept: a second same-day attempt is rejected with a friendly limit message; no anonymous rows survive 24 h (purge verified); spoofing `CF-Connecting-IP` from outside Cloudflare does NOT bypass the limit.
 
@@ -237,9 +237,9 @@ Complete one phase fully (including its acceptance criteria) before starting the
 
 **Phase 6 — Mobile design, UI & UX.** Screens: capture, preview/confirm, decode progress, results, history, paywall, settings — same brand tokens and copy as web. Accept: `flutter analyze` clean; runs on Android emulator and iOS simulator; visual match to the web brand.
 
-**Phase 7 — App ↔ API integration.** Auth (Google sign-in AND email magic-link sign-in — both end in the same bearer JWT per §7; a new email user's account is created on first successful sign-in), multipart upload → analyze → results, history sync, usage display, subscription purchase via RevenueCat (platform IAP — never Stripe Checkout links on mobile), account deletion + per-document delete wired to the §7 endpoints (Apple guideline 5.1.1(v) requirement), the receivedAt "When did you receive this?" input on the capture screen, calendar-export buttons on results. FCM push is deferred to the §10 backlog — do not build it here. Accept: end-to-end on a real device for BOTH sign-in methods — photo in, JSON decode out, identical to web results; a fresh email user is created on first magic-link sign-in; `QUOTA_EXCEEDED` triggers the paywall gracefully; account deletion clears data and shows the "cancel in the store" notice; offline/error states designed, not crashed.
+**Phase 7 — App ↔ API integration.** Auth (Google sign-in AND email magic-link sign-in — both end in the same bearer JWT per §7; a new email user's account is created on first successful sign-in), multipart upload → analyze → results, history sync, usage display (mobile is free-only per §7 — no purchase flow), account deletion + per-document delete wired to the §7 endpoints (Apple guideline 5.1.1(v) requirement), the receivedAt "When did you receive this?" input on the capture screen, calendar-export buttons on results. FCM push is deferred to the §10 backlog — do not build it here. Accept: end-to-end on a real device for BOTH sign-in methods — photo in, JSON decode out, identical to web results; a fresh email user is created on first magic-link sign-in; `QUOTA_EXCEEDED` opens the informational "monthly limit reached" screen (usage count + reset date, no purchase actions — mobile is free-only per §7); account deletion clears data and shows the "cancel in the store" notice; offline/error states designed, not crashed.
 
-**Backlog — v1.1 (do NOT build without owner approval):** case grouping (a medical episode = bill + EOB + denial letter; needs a new model + merge/split UX — cheap approximation available now: a free-text tag field on documents); FCM push reminders; Android App Links / iOS Universal Links upgrade for the mobile magic link (needs release fingerprints + Apple Team ID — lands with the release phase).
+**Backlog — v1.1 (do NOT build without owner approval):** case grouping (a medical episode = bill + EOB + denial letter; needs a new model + merge/split UX — cheap approximation available now: a free-text tag field on documents); a mobile paid tier via platform IAP (RevenueCat was removed — needs a fresh owner decision + store-compliant IAP design); FCM push reminders; Android App Links / iOS Universal Links upgrade for the mobile magic link (needs release fingerprints + Apple Team ID — lands with the release phase).
 
 After each phase, print a short summary: files created/changed and how to test.
 
@@ -278,7 +278,6 @@ RESEND_API_KEY=
 EMAIL_FROM="PostParse <hello@postparse.app>"
 NEXT_PUBLIC_POSTHOG_KEY=
 NEXT_PUBLIC_POSTHOG_HOST=
-SENTRY_DSN=
 LLM_API_KEY=                     # vision-capable model provider — use the PAID tier (free tier may use your data; paid does not)
 LLM_MODEL=gemini-3.5-flash-lite  # model ID; config only, never hardcoded (§8)
 LLM_MODEL_ANON=                  # optional cheaper vision model for anonymous analyses (§8); falls back to LLM_MODEL

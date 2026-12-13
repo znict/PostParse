@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:postparse/core/theme/app_theme.dart';
 import 'package:postparse/features/history/presentation/history_screen.dart';
-import 'package:postparse/features/paywall/presentation/paywall_screen.dart';
+import 'package:postparse/features/usage_limit/presentation/usage_limit_screen.dart';
 import 'package:postparse/features/results/presentation/analysis_results_screen.dart';
 import 'package:postparse/features/settings/presentation/settings_screen.dart';
 import 'package:postparse/features/usage/presentation/usage_screen.dart';
@@ -57,59 +57,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('plans show accurate terms and block unconfigured purchases', (
+  testWidgets('usage limit screen explains the reset without purchase controls', (
     tester,
   ) async {
-    final controller = (await tester.runAsync(buildTestController))!;
-    await tester.pumpWidget(_app(PaywallScreen(controller: controller)));
+    final controller = (await tester.runAsync(
+      () => buildTestController(usage: sampleUsage(count: 3)),
+    ))!;
+    await tester.pumpWidget(_app(UsageLimitScreen(controller: controller)));
     await tester.pumpAndSettle();
 
-    expect(find.text('3 analyses per calendar month'), findsOneWidget);
-    expect(find.text(r'$4.99/month'), findsOneWidget);
-    expect(find.text('Unlimited analyses'), findsOneWidget);
+    expect(find.text('Monthly limit reached'), findsNWidgets(2));
     expect(
-      find.text('Summary, deadlines, actions, and suggested replies.'),
-      findsNWidgets(2),
-    );
-    expect(find.text('Purchases not available'), findsOneWidget);
-    final purchase = find.byKey(const Key('purchase-pro'));
-    await tester.ensureVisible(purchase);
-    expect(tester.widget<FilledButton>(purchase).onPressed, isNull);
-    expect(
-      find.textContaining('Payment is charged to your app store account'),
+      find.text('You’ve used 3 of 3 free analyses this month.'),
       findsOneWidget,
     );
+    expect(
+      find.text('Your free allowance resets on 12/01/2026.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('nothing is charged'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.textContaining('Subscribe'), findsNothing);
+    expect(find.textContaining('Upgrade'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('plans back button returns to the previous route', (
+  testWidgets('usage limit back button returns to the previous route', (
     tester,
   ) async {
-    final controller = (await tester.runAsync(buildTestController))!;
+    final controller = (await tester.runAsync(
+      () => buildTestController(usage: sampleUsage(count: 3)),
+    ))!;
     await tester.pumpWidget(
       _app(
         Builder(
           builder: (context) => TextButton(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
-                builder: (_) => PaywallScreen(controller: controller),
+                builder: (_) => UsageLimitScreen(controller: controller),
               ),
             ),
-            child: const Text('Open plans'),
+            child: const Text('Open limit'),
           ),
         ),
       ),
     );
-    await tester.tap(find.text('Open plans'));
+    await tester.tap(find.text('Open limit'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Open plans'), findsOneWidget);
-    expect(find.byType(PaywallScreen), findsNothing);
+    expect(find.text('Open limit'), findsOneWidget);
+    expect(find.byType(UsageLimitScreen), findsNothing);
   });
 
   testWidgets('settings shows the account, themes, and plans', (tester) async {
     var mode = ThemeMode.system;
-    var planOpens = 0;
     final selections = <ThemeMode>[];
     final controller = (await tester.runAsync(buildTestController))!;
     await tester.pumpWidget(
@@ -122,7 +125,6 @@ void main() {
               selections.add(value);
               setState(() => mode = value);
             },
-            onViewPlans: () => planOpens++,
           ),
         ),
       ),
@@ -165,10 +167,6 @@ void main() {
     expect(find.text('Sign out?'), findsOneWidget);
     await tester.tap(find.text('Stay signed in'));
     await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('View plans'));
-    await tester.tap(find.text('View plans'));
-    expect(planOpens, 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -205,12 +203,11 @@ void main() {
         final screens = <Widget>[
           HistoryScreen(controller: emptyController, onCapture: () {}),
           HistoryScreen(controller: filledController, onCapture: () {}),
-          PaywallScreen(controller: emptyController),
+          UsageLimitScreen(controller: emptyController),
           SettingsScreen(
             controller: emptyController,
             themeMode: ThemeMode.system,
             onThemeChanged: (_) {},
-            onViewPlans: () {},
           ),
           UsageScreen(controller: emptyController),
           AnalysisResultsScreen(

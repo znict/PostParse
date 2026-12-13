@@ -31,7 +31,7 @@ Create `/etc/postparse/postparse.env` from `.env.example`. Required changes from
 
 - `UPLOAD_DIR=/var/lib/postparse/uploads`
 - `AUTH_URL=https://your-domain.example` and `AUTH_TRUST_HOST=true` (Auth.js behind the proxy)
-- `AUTH_SECRET`, `CRON_SECRET`, Stripe, Resend, RevenueCat, LLM, PostHog and Sentry values as in production.
+- `AUTH_SECRET`, `CRON_SECRET`, Stripe, Resend, LLM and PostHog values as in production.
 
 ```bash
 sudo install -m 640 -o root -g postparse .env /etc/postparse/postparse.env

@@ -149,9 +149,6 @@ model Subscription {
   status               SubscriptionStatus @default(none)
   plan                 Plan               @default(free)
   currentPeriodEnd     DateTime?
-  revenueCatAppUserId  String?            @unique
-  revenueCatActive     Boolean            @default(false)
-  revenueCatPeriodEnd  DateTime?
   receiptSentAt        DateTime?
   user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

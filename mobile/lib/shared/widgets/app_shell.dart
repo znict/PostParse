@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/api/models.dart';
 import '../../core/app_controller.dart';
 import '../../features/capture/presentation/capture_screen.dart';
 import '../../features/history/presentation/history_screen.dart';
-import '../../features/paywall/presentation/paywall_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/usage/presentation/usage_screen.dart';
 
@@ -27,16 +25,9 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
 
-  void _openPlans() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => PaywallScreen(controller: widget.controller),
-    ),
-  );
-
   void _openUsage() => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) =>
-          UsageScreen(controller: widget.controller, onViewPlans: _openPlans),
+      builder: (_) => UsageScreen(controller: widget.controller),
     ),
   );
 
@@ -77,8 +68,6 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
             ),
-          if (usage?.plan != SubscriptionPlan.pro)
-            TextButton(onPressed: _openPlans, child: const Text('View Pro')),
           const SizedBox(width: 8),
         ],
       ),
@@ -86,10 +75,7 @@ class _AppShellState extends State<AppShell> {
         child: IndexedStack(
           index: _selectedIndex,
           children: [
-            CaptureScreen(
-              controller: widget.controller,
-              onViewPlans: _openPlans,
-            ),
+            CaptureScreen(controller: widget.controller),
             HistoryScreen(
               controller: widget.controller,
               onCapture: () => setState(() => _selectedIndex = 0),
@@ -98,7 +84,6 @@ class _AppShellState extends State<AppShell> {
               controller: widget.controller,
               themeMode: widget.themeMode,
               onThemeChanged: widget.onThemeChanged,
-              onViewPlans: _openPlans,
             ),
           ],
         ),

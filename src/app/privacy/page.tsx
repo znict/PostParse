@@ -72,14 +72,12 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong>Payment information:</strong> handled by Stripe for web
-                purchases and by Apple or Google for in-app purchases. We do not
-                receive or store full card numbers.
+                purchases. We do not receive or store full card numbers.
               </li>
               <li>
                 <strong>Technical data:</strong> an IP address used briefly for
-                rate limiting, and error and product events. We scrub document
-                contents and account personal information from our analytics and
-                error monitoring.
+                rate limiting, and product events. We never send document
+                contents or account personal information to our analytics.
               </li>
             </ul>
           </Section>
@@ -149,20 +147,6 @@ export default function PrivacyPage() {
                     </td>
                   </tr>
                   <tr className="border-b">
-                    <td className="py-2 pr-4">
-                      Apple App Store and Google Play
-                    </td>
-                    <td className="py-2">
-                      Processing in-app subscription purchases
-                    </td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-2 pr-4">RevenueCat</td>
-                    <td className="py-2">
-                      Managing and validating mobile subscriptions
-                    </td>
-                  </tr>
-                  <tr className="border-b">
                     <td className="py-2 pr-4">AI model provider</td>
                     <td className="py-2">
                       Reading your document to produce your analysis (receives
@@ -186,12 +170,6 @@ export default function PrivacyPage() {
                     <td className="py-2">
                       Product analytics without document contents or personal
                       information
-                    </td>
-                  </tr>
-                  <tr className="border-b">
-                    <td className="py-2 pr-4">Sentry</td>
-                    <td className="py-2">
-                      Error monitoring with scrubbing enabled
                     </td>
                   </tr>
                   <tr>
@@ -244,11 +222,6 @@ export default function PrivacyPage() {
               your dashboard or results page. You can delete your entire account
               from the dashboard settings page; this removes your documents,
               analyses, usage records, and subscription records.
-            </p>
-            <p>
-              Deleting your PostParse account does not cancel a subscription you
-              bought through the App Store or Google Play. Cancel it in the
-              store; only the store can stop that billing.
             </p>
           </Section>
 

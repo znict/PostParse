@@ -9,7 +9,7 @@ import '../../../core/utils/haptics.dart';
 import '../../../core/widgets/app_stagger.dart';
 import '../../../shared/widgets/page_content.dart';
 import '../../../shared/widgets/processing_scan.dart';
-import '../../paywall/presentation/paywall_screen.dart';
+import '../../usage_limit/presentation/usage_limit_screen.dart';
 import '../../results/presentation/analysis_results_screen.dart';
 import '../data/photo_preprocessor.dart';
 
@@ -36,7 +36,7 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
   double? _uploadProgress;
   String? _error;
   bool _authenticationFailed = false;
-  bool _paywallShown = false;
+  bool _usageLimitShown = false;
   Timer? _readingTimer;
 
   bool get _busy => _error == null;
@@ -109,7 +109,7 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
         _authenticationFailed = error.isAuthentication;
       });
       if (error.isQuotaExceeded) {
-        await _showPaywall();
+        await _showUsageLimit();
       }
     } catch (_) {
       if (mounted) {
@@ -130,13 +130,13 @@ class _AnalysisProgressScreenState extends State<AnalysisProgressScreen> {
     });
   }
 
-  Future<void> _showPaywall() async {
-    if (!mounted || _paywallShown) return;
-    _paywallShown = true;
+  Future<void> _showUsageLimit() async {
+    if (!mounted || _usageLimitShown) return;
+    _usageLimitShown = true;
     await Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => PaywallScreen(controller: widget.controller),
+        builder: (_) => UsageLimitScreen(controller: widget.controller),
       ),
     );
     if (!mounted) return;

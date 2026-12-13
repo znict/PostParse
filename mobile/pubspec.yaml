@@ -30,10 +30,6 @@ dependencies:
   freezed_annotation: 3.1.0
   # Google ID-token sign-in through the native account picker.
   google_sign_in: 7.2.0
-  # Crash and error reporting with a scrubbed event pipeline.
-  sentry_flutter: 10.7.0
-  # RevenueCat purchase, restore, and entitlement state.
-  purchases_flutter: 12.0.0
   # Re-encodes captured images to remove EXIF before upload.
   flutter_image_compress: 2.5.1
   # Persistent, non-sensitive offline cache for history.

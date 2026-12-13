@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/api/models.dart';
 import '../../../core/app_controller.dart';
 import '../../../shared/widgets/page_content.dart';
 
 class UsageScreen extends StatelessWidget {
-  const UsageScreen({super.key, required this.controller, this.onViewPlans});
+  const UsageScreen({super.key, required this.controller});
 
   final AppController controller;
-  final VoidCallback? onViewPlans;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -39,7 +37,7 @@ class UsageScreen extends StatelessWidget {
                 if (usage.unlimited)
                   const InfoPanel(
                     title: 'Unlimited analyses',
-                    body: 'Your Pro plan covers every analysis. Manage or cancel your subscription in your app store account.',
+                    body: 'Your Pro plan covers every analysis.',
                     icon: Icons.auto_awesome_outlined,
                   )
                 else ...[
@@ -72,12 +70,10 @@ class UsageScreen extends StatelessWidget {
                 icon: const Icon(Icons.refresh),
                 label: const Text('Refresh usage'),
               ),
-              if (onViewPlans != null &&
-                  usage?.plan != SubscriptionPlan.pro) ...[
+              if (usage != null && usage.quotaExceeded) ...[
                 const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: onViewPlans,
-                  child: const Text('See Pro'),
+                const Text(
+                  'Your free allowance resets on the first day of next month.',
                 ),
               ],
             ],

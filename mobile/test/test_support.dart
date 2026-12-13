@@ -8,7 +8,6 @@ import 'package:postparse/core/app_controller.dart';
 import 'package:postparse/core/auth/google_auth_service.dart';
 import 'package:postparse/core/auth/session_controller.dart';
 import 'package:postparse/core/storage/local_store.dart';
-import 'package:postparse/features/paywall/data/purchase_service.dart';
 
 String testJwt({
   String id = 'user-test',
@@ -194,7 +193,6 @@ Future<AppController> buildTestController({
     api: api,
     session: session,
     store: localStore,
-    purchases: PurchaseService(apiKey: ''),
   );
 
   if (signedIn) {

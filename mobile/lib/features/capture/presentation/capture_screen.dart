@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../core/api/models.dart';
 import '../../../core/app_controller.dart';
 import '../../../core/theme/brand_tokens.dart';
 import '../../../shared/widgets/page_content.dart';
@@ -13,12 +12,10 @@ class CaptureScreen extends StatefulWidget {
   const CaptureScreen({
     super.key,
     required this.controller,
-    required this.onViewPlans,
     this.pickImage,
   });
 
   final AppController controller;
-  final VoidCallback onViewPlans;
   final Future<XFile?> Function(ImageSource source)? pickImage;
 
   @override
@@ -211,13 +208,6 @@ class _CaptureScreenState extends State<CaptureScreen> {
                   LinearProgressIndicator(
                     value: (usage.count / usage.limit).clamp(0, 1),
                     minHeight: 6,
-                  ),
-                ],
-                if (usage?.plan != SubscriptionPlan.pro) ...[
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: widget.onViewPlans,
-                    child: const Text('Compare plans'),
                   ),
                 ],
               ],

@@ -23,7 +23,6 @@ void main() {
         home: Scaffold(
           body: CaptureScreen(
             controller: controller,
-            onViewPlans: () {},
             pickImage: (_) async =>
                 XFile.fromData(bytes, name: 'test.png', mimeType: 'image/png'),
           ),
@@ -57,7 +56,6 @@ void main() {
         home: Scaffold(
           body: CaptureScreen(
             controller: controller,
-            onViewPlans: () {},
             pickImage: (_) async => XFile.fromData(
               Uint8List.fromList(utf8.encode('not an image')),
               name: 'notes.txt',
