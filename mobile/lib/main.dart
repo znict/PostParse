@@ -2,12 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'core/app_config.dart';
 import 'core/app_controller.dart';
 import 'core/auth/session_controller.dart';
-import 'core/observability/sentry_scrubber.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/auth_link_screen.dart';
 import 'features/auth/presentation/sign_in_screen.dart';
@@ -79,32 +77,8 @@ GoRouter _buildRouter(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  var started = false;
-  Future<void> start() async {
-    if (started) return;
-    started = true;
-    final controller = AppController.create();
-    runApp(PostParseApp(controller: controller));
-  }
-
-  if (AppConfig.sentryDsn.isEmpty) {
-    await start();
-    return;
-  }
-
-  try {
-    await SentryFlutter.init((options) {
-      options.dsn = AppConfig.sentryDsn;
-      options.sendDefaultPii = false;
-      options.maxBreadcrumbs = 30;
-      options.beforeSend = scrubSentryEvent;
-      options.beforeBreadcrumb = scrubSentryBreadcrumb;
-    }, appRunner: start);
-  } catch (_) {
-    // A malformed DSN must never keep the app from launching.
-    await start();
-  }
+  final controller = AppController.create();
+  runApp(PostParseApp(controller: controller));
 }
 
 class PostParseApp extends StatefulWidget {
