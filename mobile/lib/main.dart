@@ -9,6 +9,7 @@ import 'core/auth/session_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/auth_link_screen.dart';
 import 'features/auth/presentation/sign_in_screen.dart';
+import 'features/splash/presentation/splash_screen.dart';
 import 'shared/widgets/app_shell.dart';
 
 /// The engine hands custom-scheme deep links to the Router as full URIs
@@ -50,7 +51,7 @@ GoRouter _buildRouter(
           listenable: controller,
           builder: (context, _) {
             return switch (controller.session.status) {
-              SessionStatus.restoring => const _StartupScreen(),
+              SessionStatus.restoring => const SplashScreen(),
               SessionStatus.signedOut => SignInScreen(
                 controller: controller,
                 openEmailFlow: state.extra == kOpenEmailFlowExtra,
@@ -112,26 +113,5 @@ class _PostParseAppState extends State<PostParseApp> {
     theme: postParseTheme(Brightness.light),
     darkTheme: postParseTheme(Brightness.dark),
     themeMode: _themeMode,
-  );
-}
-
-class _StartupScreen extends StatelessWidget {
-  const _StartupScreen();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            AppConfig.appName,
-            style: TextStyle(fontSize: 32, fontWeight: FontWeight.w700),
-          ),
-          SizedBox(height: 24),
-          CircularProgressIndicator(),
-        ],
-      ),
-    ),
   );
 }

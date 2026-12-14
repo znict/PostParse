@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- White P mark from the web favicon, centered in the 66dp adaptive safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="3"
+        android:scaleY="3"
+        android:translateX="3"
+        android:translateY="6">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M11,24 L11,8 L18,8 A5,5 0 0,1 18,18 L15,18 L15,24 Z M15,14 L18,14 A1,1 0 0,0 18,12 L15,12 Z" />
+    </group>
+</vector>

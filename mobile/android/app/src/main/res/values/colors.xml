@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand tokens (AGENTS.md §4); native splash + launcher resources only. -->
+    <color name="brand_teal">#0D9488</color>
+    <color name="brand_teal_deep">#0F766E</color>
+    <color name="splash_background">@color/brand_teal_deep</color>
+</resources>
